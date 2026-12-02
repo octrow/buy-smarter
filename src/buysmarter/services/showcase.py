@@ -184,6 +184,44 @@ async def mark_cards(card_ids: Collection[int], mark: int) -> list[ShowcaseCard]
     return [_shown(*row).model_copy(update={"gift_mark": mark}) for row in rows]
 
 
+async def refresh_shortlist(client: KaspiClient) -> ShortlistRefresh:
+    """Ask Kaspi for every shortlist card's sellers: store the cheapest price, its delivery date
+    and a price snapshot, and list what changed.
+
+    One request a card, the cards checked longest ago first: when Kaspi refuses or the network
+    fails the refresh stops, what it checked stays, and the next one begins with the rest.
+    """
+    cards, _ = await list_cards(mark=SHORTLIST_MARK)
+    result = ShortlistRefresh(total=len(cards))
+    for card in sorted(cards, key=lambda c: c.collected_at):
+        try:
+            change = await _check(client, card)
+        except walk.WALK_ERRORS as exc:
+            logger.warning("Shortlist refresh stopped at %r: %r", card.product_code, exc)
+            result.error = walk.failure(exc)
+            break
+        result.checked += 1
+        if change is not None:
+            result.changes.append(change)
+    return result
+
+
+async def _check(client: KaspiClient, card: ShowcaseCard) -> CardChange | None:
+    """Read one card's sellers, store its cheapest seller's values, and say what changed."""
+    sellers = await _sellers(client, card.product_code)
+    best = min(sellers, key=lambda offer: offer.price, default=None)
+    async with async_session() as session:
+        await repo.save_card_check(
+            session,
+            card.id,
+            price=int(best.price) if best else None,
+            offer_count=len(sellers),
+            delivery=best.delivery if best else None,
+            delivery_date=best.delivery_date if best else None,
+        )
+    return _change(card, best)
+
+
 async def _sellers(client: KaspiClient, product_code: str) -> list[RawOffer]:
     """The product's sellers now; none when Kaspi no longer knows the product (404).
 
@@ -223,39 +261,6 @@ def _change(card: ShowcaseCard, best: RawOffer | None) -> CardChange | None:
         old_delivery_date=card.delivery_date if new_date else None,
         new_delivery_date=best.delivery_date if new_date else None,
     )
-
-
-async def refresh_shortlist(client: KaspiClient) -> ShortlistRefresh:
-    """Ask Kaspi for every shortlist card's sellers: store the cheapest price, its delivery date
-    and a price snapshot, and list what changed.
-
-    One request a card, the cards checked longest ago first: when Kaspi refuses or the network
-    fails the refresh stops, what it checked stays, and the next one begins with the rest.
-    """
-    cards, _ = await list_cards(mark=SHORTLIST_MARK)
-    result = ShortlistRefresh(total=len(cards))
-    for card in sorted(cards, key=lambda c: c.collected_at):
-        try:
-            sellers = await _sellers(client, card.product_code)
-        except walk.WALK_ERRORS as exc:
-            logger.warning("Shortlist refresh stopped at %r: %r", card.product_code, exc)
-            result.error = walk.failure(exc)
-            break
-        best = min(sellers, key=lambda offer: offer.price, default=None)
-        async with async_session() as session:
-            await repo.save_card_check(
-                session,
-                card.id,
-                price=int(best.price) if best else None,
-                offer_count=len(sellers),
-                delivery=best.delivery if best else None,
-                delivery_date=best.delivery_date if best else None,
-            )
-        result.checked += 1
-        change = _change(card, best)
-        if change is not None:
-            result.changes.append(change)
-    return result
 
 
 def shortlist_csv(cards: list[ShowcaseCard]) -> str:
