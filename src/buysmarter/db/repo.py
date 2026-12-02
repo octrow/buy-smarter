@@ -12,7 +12,10 @@ from typing import Any
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from buysmarter.db.base import utcnow
 from buysmarter.db.models import (
+    Card,
+    CatalogSection,
     CategoryKnowledge,
     Offer,
     PriceSnapshot,
@@ -28,8 +31,8 @@ _TRACKED_CAP = 20
 _HISTORY_DAYS = 30
 
 
-async def upsert_product(session: AsyncSession, raw: Any) -> Product:
-    """Insert or update a product keyed by ``(source, source_product_id)``."""
+async def _stage_product(session: AsyncSession, raw: Any) -> Product:
+    """The row for ``(source, source_product_id)`` with ``raw``'s fields on it; not committed."""
     stmt = select(Product).where(
         Product.source == raw.source,
         Product.source_product_id == raw.product_id,
@@ -47,7 +50,12 @@ async def upsert_product(session: AsyncSession, raw: Any) -> Product:
     product.rating = raw.rating
     product.review_count = raw.review_count
     product.specs = getattr(raw, "specs", None)
+    return product
 
+
+async def upsert_product(session: AsyncSession, raw: Any) -> Product:
+    """Insert or update a product keyed by ``(source, source_product_id)``."""
+    product = await _stage_product(session, raw)
     await session.commit()
     await session.refresh(product)
     return product
@@ -385,3 +393,93 @@ async def delete_style_vectors(session: AsyncSession, kinds: Iterable[str], key:
     result = await session.execute(stmt)
     await session.commit()
     return int(result.rowcount)  # type: ignore[attr-defined]
+
+
+async def list_sections(session: AsyncSession, source: str) -> list[CatalogSection]:
+    """Every stored catalog section of ``source``, in the order the tree was read."""
+    stmt = select(CatalogSection).where(CatalogSection.source == source).order_by(CatalogSection.id)
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def upsert_sections(session: AsyncSession, source: str, nodes: Iterable[Any]) -> None:
+    """Add new catalog sections; refresh the title, place in the tree and count of known ones.
+
+    Both priorities and the time of the last walk stay as they are. A section the marketplace
+    dropped stays too: its cards point at it.
+    """
+    known = {section.code: section for section in await list_sections(session, source)}
+    for node in nodes:
+        section = known.get(node.code)
+        if section is None:
+            section = CatalogSection(
+                source=source, code=node.code, auto_priority=node.auto_priority
+            )
+            session.add(section)
+        section.title = node.title
+        section.parent_code = node.parent_code
+        section.path = node.path
+        section.level = node.level
+        section.count = node.count
+    await session.commit()
+
+
+async def set_section_priority(
+    session: AsyncSession, section_id: int, priority: int | None
+) -> None:
+    """Write the user's own section priority; ``None`` gives the section back the automatic one."""
+    stmt = (
+        update(CatalogSection).where(CatalogSection.id == section_id).values(user_priority=priority)
+    )
+    await session.execute(stmt)
+    await session.commit()
+
+
+async def mark_section_collected(session: AsyncSession, section_id: int, started: datetime) -> None:
+    """Stamp a finished walk of the section with the time it began: fresh from then on.
+
+    The start, not the end: a card of the section collected before it was not in this walk.
+    """
+    stmt = (
+        update(CatalogSection).where(CatalogSection.id == section_id).values(collected_at=started)
+    )
+    await session.execute(stmt)
+    await session.commit()
+
+
+async def save_card(
+    session: AsyncSession, section_id: int, raw: Any, position: int, delivery: str | None
+) -> Card:
+    """Store a walked card in one transaction: the product, a price snapshot, its section, place.
+
+    Gift appeal and the gift mark of a card seen before stay; so do the specs and category a
+    search saved with the product (a catalog card carries neither).
+    """
+    stored = await get_product(session, raw.source, raw.product_id)
+    kept = (stored.specs, stored.category) if stored is not None else (None, None)
+    product = await _stage_product(session, raw)
+    product.specs, product.category = kept
+    await session.flush()  # a new product gets its id
+    price = int(raw.price)
+    session.add(
+        PriceSnapshot(
+            product_id=product.id,
+            min_price=price,
+            offer_count=0,
+            review_count=raw.review_count,
+            rating=raw.rating,
+        )
+    )
+    card = (
+        await session.execute(select(Card).where(Card.product_id == product.id))
+    ).scalar_one_or_none()
+    if card is None:
+        card = Card(product_id=product.id)
+        session.add(card)
+    card.section_id = section_id
+    card.position = position
+    card.price = price
+    card.delivery = delivery
+    card.image_urls = list(raw.image_urls)
+    card.collected_at = utcnow()
+    await session.commit()
+    return card

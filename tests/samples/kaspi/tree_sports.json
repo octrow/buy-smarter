@@ -1,0 +1,942 @@
+{
+ "data": {
+  "treeCategory": {
+   "items": [
+    {
+     "id": ":category:Sports and outdoors",
+     "titleRu": "Спорт, туризм",
+     "count": 304156,
+     "items": [
+      {
+       "id": ":category:Camping and hiking",
+       "titleRu": "Туризм и отдых на природе",
+       "count": 42335,
+       "items": [
+        {
+         "id": ":category:Hiking",
+         "titleRu": "Хайкинг",
+         "count": 17195,
+         "items": []
+        },
+        {
+         "id": ":category:Camping",
+         "titleRu": "Кемпинг",
+         "count": 9377,
+         "items": []
+        },
+        {
+         "id": ":category:Camping lanterns and accessories",
+         "titleRu": "Туристические фонари и аксессуары",
+         "count": 8401,
+         "items": []
+        },
+        {
+         "id": ":category:Tents and awnings",
+         "titleRu": "Палатки, тенты и шатры",
+         "count": 1215,
+         "items": []
+        },
+        {
+         "id": ":category:Camping knives and multitools",
+         "titleRu": "Туристические ножи, мультитулы и инструменты",
+         "count": 2305,
+         "items": []
+        },
+        {
+         "id": ":category:Camping burners heaters",
+         "titleRu": "Туристические горелки, обогреватели и аксессуары",
+         "count": 2215,
+         "items": []
+        },
+        {
+         "id": ":category:Backpacks and bags",
+         "titleRu": "Рюкзаки и сумки",
+         "count": 1255,
+         "items": []
+        },
+        {
+         "id": ":category:Optics",
+         "titleRu": "Оптика для охоты",
+         "count": 187,
+         "items": []
+        },
+        {
+         "id": ":category:Metal detectors and accessories",
+         "titleRu": "Металлоискатели и аксессуары",
+         "count": 136,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Fitness",
+       "titleRu": "Товары для фитнеса",
+       "count": 22013,
+       "items": [
+        {
+         "id": ":category:Hand strengtheners",
+         "titleRu": "Эспандеры",
+         "count": 6035,
+         "items": []
+        },
+        {
+         "id": ":category:Fitness equipments",
+         "titleRu": "Инвентарь для фитнеса",
+         "count": 4291,
+         "items": []
+        },
+        {
+         "id": ":category:Foam rollers",
+         "titleRu": "Ролики и валики для фитнеса",
+         "count": 3305,
+         "items": []
+        },
+        {
+         "id": ":category:Dumbbells",
+         "titleRu": "Гантели и наборы гантелей",
+         "count": 758,
+         "items": []
+        },
+        {
+         "id": ":category:Sport duffels",
+         "titleRu": "Спортивные сумки и чехлы",
+         "count": 2118,
+         "items": []
+        },
+        {
+         "id": ":category:Exercise mats",
+         "titleRu": "Коврики для занятий йогой и фитнесом",
+         "count": 1520,
+         "items": []
+        },
+        {
+         "id": ":category:Clothes for slimming",
+         "titleRu": "Одежда для похудения",
+         "count": 1177,
+         "items": []
+        },
+        {
+         "id": ":category:Balance trainers",
+         "titleRu": "Балансировочные тренажеры",
+         "count": 779,
+         "items": []
+        },
+        {
+         "id": ":category:Exercise and medicine balls",
+         "titleRu": "Фитболы и медболы для занятий фитнесом",
+         "count": 1171,
+         "items": []
+        },
+        {
+         "id": ":category:Ab rollers",
+         "titleRu": "Ролики для пресса",
+         "count": 662,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Sports nutrition",
+       "titleRu": "Спортивное питание",
+       "count": 11613,
+       "items": [
+        {
+         "id": ":category:Sports water bottles and shakers",
+         "titleRu": "Шейкеры и бутылки для спортсменов",
+         "count": 8204,
+         "items": []
+        },
+        {
+         "id": ":category:Protein",
+         "titleRu": "Протеин",
+         "count": 246,
+         "items": []
+        },
+        {
+         "id": ":category:Creatine",
+         "titleRu": "Креатин",
+         "count": 539,
+         "items": []
+        },
+        {
+         "id": ":category:Amino acids",
+         "titleRu": "Аминокислоты и BCAA",
+         "count": 1242,
+         "items": []
+        },
+        {
+         "id": ":category:Weight gainers",
+         "titleRu": "Гейнеры",
+         "count": 171,
+         "items": []
+        },
+        {
+         "id": ":category:Preworkout sports nutrition",
+         "titleRu": "Предтренировочные комплексы для спортсменов",
+         "count": 372,
+         "items": []
+        },
+        {
+         "id": ":category:Joints supplements",
+         "titleRu": "Препараты для укрепления связок и суставов",
+         "count": 123,
+         "items": []
+        },
+        {
+         "id": ":category:Isotonics and energy gels",
+         "titleRu": "Изотоники и энергетические гели",
+         "count": 429,
+         "items": []
+        },
+        {
+         "id": ":category:Postworkout sports nutrition",
+         "titleRu": "Посттренировочные комплексы для спортсменов",
+         "count": 129,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Fishing equipment",
+       "titleRu": "Товары для рыбалки",
+       "count": 133681,
+       "items": [
+        {
+         "id": ":category:Rods reels fishing line",
+         "titleRu": "Удилища, катушки, леска",
+         "count": 15483,
+         "items": []
+        },
+        {
+         "id": ":category:Goods for fishing equipment",
+         "titleRu": "Товары для оснасток",
+         "count": 80343,
+         "items": []
+        },
+        {
+         "id": ":category:Fishing clothing",
+         "titleRu": "Одежда и обувь для рыбалки",
+         "count": 3432,
+         "items": []
+        },
+        {
+         "id": ":category:Equipment for fishing",
+         "titleRu": "Снаряжение для рыбалки",
+         "count": 5314,
+         "items": []
+        },
+        {
+         "id": ":category:Fishing accessories",
+         "titleRu": "Аксессуары для рыбалки",
+         "count": 5300,
+         "items": []
+        },
+        {
+         "id": ":category:Fishing kits",
+         "titleRu": "Рыболовные наборы",
+         "count": 5208,
+         "items": []
+        },
+        {
+         "id": ":category:Feed for fishing",
+         "titleRu": "Прикормки для рыбалки",
+         "count": 8227,
+         "items": []
+        },
+        {
+         "id": ":category:Fishing nets",
+         "titleRu": "Садки и подсачеки",
+         "count": 970,
+         "items": []
+        },
+        {
+         "id": ":category:Boats motors and accessories",
+         "titleRu": "Лодки, моторы и комплектующие",
+         "count": 2917,
+         "items": []
+        },
+        {
+         "id": ":category:Ice fishing tip-ups",
+         "titleRu": "Жерлицы",
+         "count": 689,
+         "items": []
+        },
+        {
+         "id": ":category:Winter fishing",
+         "titleRu": "Зимняя рыбалка",
+         "count": 1230,
+         "items": []
+        },
+        {
+         "id": ":category:Electronics for fishing",
+         "titleRu": "Электроника для рыбалки",
+         "count": 794,
+         "items": []
+        },
+        {
+         "id": ":category:Fishing floats",
+         "titleRu": "Поплавки для рыбалки",
+         "count": 1595,
+         "items": []
+        },
+        {
+         "id": ":category:Fishing feeders",
+         "titleRu": "Кормушки для рыбалки",
+         "count": 2134,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Sports protection",
+       "titleRu": "Спортивная защита и экипировка",
+       "count": 16106,
+       "items": [
+        {
+         "id": ":category:Knee pads",
+         "titleRu": "Наколенники",
+         "count": 2532,
+         "items": []
+        },
+        {
+         "id": ":category:Sports gloves",
+         "titleRu": "Спортивные перчатки и варежки",
+         "count": 3069,
+         "items": []
+        },
+        {
+         "id": ":category:Sport helmets",
+         "titleRu": "Шлемы и каски спортивные",
+         "count": 1719,
+         "items": []
+        },
+        {
+         "id": ":category:Elbow pads",
+         "titleRu": "Налокотники и нарукавники",
+         "count": 1379,
+         "items": []
+        },
+        {
+         "id": ":category:Shin guards",
+         "titleRu": "Щитки",
+         "count": 3067,
+         "items": []
+        },
+        {
+         "id": ":category:Sports supports",
+         "titleRu": "Спортивные бандажи",
+         "count": 1014,
+         "items": []
+        },
+        {
+         "id": ":category:Sport headbands",
+         "titleRu": "Спортивные повязки на голову",
+         "count": 932,
+         "items": []
+        },
+        {
+         "id": ":category:Sports protection kits",
+         "titleRu": "Наборы спортивной защиты",
+         "count": 961,
+         "items": []
+        },
+        {
+         "id": ":category:Protective masks for shooting",
+         "titleRu": "Спортивные защитные маски",
+         "count": 378,
+         "items": []
+        },
+        {
+         "id": ":category:Shoulder pads",
+         "titleRu": "Нагрудники",
+         "count": 474,
+         "items": []
+        },
+        {
+         "id": ":category:Sport wristbands",
+         "titleRu": "Спортивные напульсники",
+         "count": 558,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Boxing and martial arts",
+       "titleRu": "Единоборства",
+       "count": 11495,
+       "items": [
+        {
+         "id": ":category:Training punching implements",
+         "titleRu": "Тренировочные снаряды для бокса и единоборств",
+         "count": 1111,
+         "items": []
+        },
+        {
+         "id": ":category:Boxing gloves",
+         "titleRu": "Боксерские перчатки",
+         "count": 1645,
+         "items": []
+        },
+        {
+         "id": ":category:Martial arts clothing",
+         "titleRu": "Взрослая одежда для единоборств",
+         "count": 2384,
+         "items": []
+        },
+        {
+         "id": ":category:Training gloves",
+         "titleRu": "Перчатки для единоборств",
+         "count": 2435,
+         "items": []
+        },
+        {
+         "id": ":category:Sports mouthguards",
+         "titleRu": "Капы спортивные",
+         "count": 682,
+         "items": []
+        },
+        {
+         "id": ":category:Martial arts hand wraps",
+         "titleRu": "Бинты для единоборств",
+         "count": 765,
+         "items": []
+        },
+        {
+         "id": ":category:Childrens clothing for martial arts",
+         "titleRu": "Детская одежда для единоборств",
+         "count": 1774,
+         "items": []
+        },
+        {
+         "id": ":category:Martial arts belts",
+         "titleRu": "Пояса для единоборств",
+         "count": 654,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Cycling",
+       "titleRu": "Велоспорт",
+       "count": 12908,
+       "items": [
+        {
+         "id": ":category:Bicycle accessories",
+         "titleRu": "Аксессуары для велосипедов",
+         "count": 5584,
+         "items": []
+        },
+        {
+         "id": ":category:Bicycle parts",
+         "titleRu": "Запчасти для велосипедов",
+         "count": 6222,
+         "items": []
+        },
+        {
+         "id": ":category:Bicycle repair tools",
+         "titleRu": "Инструменты для ремонта и чистки велосипеда",
+         "count": 881,
+         "items": []
+        },
+        {
+         "id": ":category:Cycling clothing",
+         "titleRu": "Одежда для велоспорта",
+         "count": 120,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Leisure sports",
+       "titleRu": "Командные виды спорта",
+       "count": 12938,
+       "items": [
+        {
+         "id": ":category:Sports balls",
+         "titleRu": "Спортивные мячи",
+         "count": 3483,
+         "items": []
+        },
+        {
+         "id": ":category:Accessories for sports games",
+         "titleRu": "Аксессуары и тренажеры для спортивных игр",
+         "count": 1413,
+         "items": []
+        },
+        {
+         "id": ":category:Football",
+         "titleRu": "Футбол",
+         "count": 6387,
+         "items": []
+        },
+        {
+         "id": ":category:Basketball",
+         "titleRu": "Баскетбол",
+         "count": 599,
+         "items": []
+        },
+        {
+         "id": ":category:Volleyball",
+         "titleRu": "Волейбол",
+         "count": 910,
+         "items": []
+        },
+        {
+         "id": ":category:Sports nets",
+         "titleRu": "Спортивные сетки",
+         "count": 140,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Water sports",
+       "titleRu": "Водный спорт",
+       "count": 14850,
+       "items": [
+        {
+         "id": ":category:Watersport goggles",
+         "titleRu": "Очки для плавания",
+         "count": 3309,
+         "items": []
+        },
+        {
+         "id": ":category:Swim caps",
+         "titleRu": "Шапочки для плавания",
+         "count": 4007,
+         "items": []
+        },
+        {
+         "id": ":category:Water shoes",
+         "titleRu": "Гидрообувь",
+         "count": 5416,
+         "items": []
+        },
+        {
+         "id": ":category:Diving masks and snorkels",
+         "titleRu": "Маски и трубки для подводного плавания",
+         "count": 513,
+         "items": []
+        },
+        {
+         "id": ":category:Swim fins",
+         "titleRu": "Ласты для плавания",
+         "count": 336,
+         "items": []
+        },
+        {
+         "id": ":category:Swimming earplugs",
+         "titleRu": "Беруши для плавания",
+         "count": 244,
+         "items": []
+        },
+        {
+         "id": ":category:Nose clips and earplugs for swimming",
+         "titleRu": "Зажимы для носа",
+         "count": 136,
+         "items": []
+        },
+        {
+         "id": ":category:Swimming kickboards",
+         "titleRu": "Доски для плавания",
+         "count": 213,
+         "items": []
+        },
+        {
+         "id": ":category:Swimming hand paddles",
+         "titleRu": "Лопатки для плавания",
+         "count": 232,
+         "items": []
+        },
+        {
+         "id": ":category:Additional accessories for water sports",
+         "titleRu": "Дополнительные аксессуары для водного спорта",
+         "count": 123,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Outdoor",
+       "titleRu": "Самокаты, гироскутеры, моноколеса",
+       "count": 2482,
+       "items": [
+        {
+         "id": ":category:Kick scooters",
+         "titleRu": "Самокаты",
+         "count": 1022,
+         "items": []
+        },
+        {
+         "id": ":category:Skateboards and longboards",
+         "titleRu": "Скейтборды и лонгборды",
+         "count": 382,
+         "items": []
+        },
+        {
+         "id": ":category:Accessories and spare parts for scooters",
+         "titleRu": "Аксессуары и запчасти для самокатов",
+         "count": 754,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Winter sports",
+       "titleRu": "Зимний спорт",
+       "count": 4104,
+       "items": [
+        {
+         "id": ":category:Snow tubes",
+         "titleRu": "Тюбинги",
+         "count": 290,
+         "items": []
+        },
+        {
+         "id": ":category:Snow sleds",
+         "titleRu": "Ледянки",
+         "count": 1035,
+         "items": []
+        },
+        {
+         "id": ":category:Ski protection",
+         "titleRu": "Горнолыжная защита",
+         "count": 245,
+         "items": []
+        },
+        {
+         "id": ":category:Winter sports bags and cases",
+         "titleRu": "Сумки и чехлы для зимнего снаряжения",
+         "count": 276,
+         "items": []
+        },
+        {
+         "id": ":category:Hockey",
+         "titleRu": "Хоккей",
+         "count": 1248,
+         "items": []
+        },
+        {
+         "id": ":category:Accessories for winter equipment",
+         "titleRu": "Аксессуары для зимнего снаряжения",
+         "count": 187,
+         "items": []
+        },
+        {
+         "id": ":category:Repair tools for winter equipment",
+         "titleRu": "Инструменты для ремонта зимнего снаряжения",
+         "count": 296,
+         "items": []
+        },
+        {
+         "id": ":category:Skates and accessories",
+         "titleRu": "Коньки и аксессуары",
+         "count": 118,
+         "items": []
+        },
+        {
+         "id": ":category:Ski equipment",
+         "titleRu": "Лыжное снаряжение",
+         "count": 309,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Hunting equipment",
+       "titleRu": "Товары для охоты и стрельбы",
+       "count": 4438,
+       "items": [
+        {
+         "id": ":category:Hunting clothing",
+         "titleRu": "Одежда и обувь для охоты",
+         "count": 1268,
+         "items": []
+        },
+        {
+         "id": ":category:Accessories for hunting and shooting",
+         "titleRu": "Аксессуары для охоты и стрельбы",
+         "count": 981,
+         "items": []
+        },
+        {
+         "id": ":category:Weapon components",
+         "titleRu": "Комплектующие для оружия",
+         "count": 672,
+         "items": []
+        },
+        {
+         "id": ":category:Hunting bags",
+         "titleRu": "Сумки и ящики для охоты",
+         "count": 647,
+         "items": []
+        },
+        {
+         "id": ":category:Hunting",
+         "titleRu": "Охота",
+         "count": 319,
+         "items": []
+        },
+        {
+         "id": ":category:Airsoft paintball target shooting",
+         "titleRu": "Страйкбол, пейнтбол, стрельба по мишеням",
+         "count": 246,
+         "items": []
+        },
+        {
+         "id": ":category:Products for diving and spearfishing",
+         "titleRu": "Товары для дайвинга и подводной охоты",
+         "count": 171,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Running and walking",
+       "titleRu": "Бег и ходьба",
+       "count": 1750,
+       "items": [
+        {
+         "id": ":category:Kinesio tapes",
+         "titleRu": "Спортивные тейпы",
+         "count": 1012,
+         "items": []
+        },
+        {
+         "id": ":category:Sports glasses",
+         "titleRu": "Спортивные очки",
+         "count": 716,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Tennis and badminton",
+       "titleRu": "Теннис и бадминтон",
+       "count": 1977,
+       "items": [
+        {
+         "id": ":category:Table tennis",
+         "titleRu": "Настольный теннис",
+         "count": 1365,
+         "items": []
+        },
+        {
+         "id": ":category:Badminton",
+         "titleRu": "Бадминтон",
+         "count": 442,
+         "items": []
+        },
+        {
+         "id": ":category:Tennis",
+         "titleRu": "Большой теннис",
+         "count": 166,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Rhythmic gymnastics and dance",
+       "titleRu": "Художественная гимнастика и танцы",
+       "count": 4637,
+       "items": [
+        {
+         "id": ":category:Leotards for rhythmic gymnastics and dance",
+         "titleRu": "Купальники, комбинезоны и рейтинговые платья",
+         "count": 2749,
+         "items": []
+        },
+        {
+         "id": ":category:Rhythmic gymnastics equipment for stretching",
+         "titleRu": "Тренажеры, подушки и ленты для растяжки",
+         "count": 220,
+         "items": []
+        },
+        {
+         "id": ":category:Balls for rhythmic gymnastics",
+         "titleRu": "Мячи для художественной гимнастики",
+         "count": 354,
+         "items": []
+        },
+        {
+         "id": ":category:Ropes for rhythmic gymnastics",
+         "titleRu": "Скакалки для художественной гимнастики",
+         "count": 301,
+         "items": []
+        },
+        {
+         "id": ":category:Hoops for rhythmic gymnastics",
+         "titleRu": "Обручи для художественной гимнастики",
+         "count": 184,
+         "items": []
+        },
+        {
+         "id": ":category:Covers for rhythmic gymnastics",
+         "titleRu": "Чехлы и сумки для художественной гимнастики",
+         "count": 401,
+         "items": []
+        },
+        {
+         "id": ":category:Winding for rhythmic gymnastics",
+         "titleRu": "Обмотка для гимнастических обручей и булав",
+         "count": 175,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Exercise and fitness",
+       "titleRu": "Тренажеры",
+       "count": 576,
+       "items": [
+        {
+         "id": ":category:Strength training stations",
+         "titleRu": "Силовые тренажеры",
+         "count": 110,
+         "items": []
+        },
+        {
+         "id": ":category:Additional equipment for trainers",
+         "titleRu": "Дополнительное оборудование для тренажеров",
+         "count": 212,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Roller skating",
+       "titleRu": "Роликовые коньки и лыжероллеры",
+       "count": 998,
+       "items": [
+        {
+         "id": ":category:Roller skates",
+         "titleRu": "Роликовые коньки",
+         "count": 916,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Climbing equipment",
+       "titleRu": "Альпинизм и скалолазание",
+       "count": 2085,
+       "items": [
+        {
+         "id": ":category:Ice climbing grips",
+         "titleRu": "Ледоступы альпинистские",
+         "count": 769,
+         "items": []
+        },
+        {
+         "id": ":category:Magnesium mineral supplements",
+         "titleRu": "Спортивная магнезия",
+         "count": 110,
+         "items": []
+        },
+        {
+         "id": ":category:Locking carabiners",
+         "titleRu": "Карабины для альпинизма",
+         "count": 615,
+         "items": []
+        },
+        {
+         "id": ":category:Gaiters for tourism",
+         "titleRu": "Гамаши для туризма и альпинизма",
+         "count": 169,
+         "items": []
+        },
+        {
+         "id": ":category:Climbing ropes",
+         "titleRu": "Веревки для альпинизма",
+         "count": 226,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Powerlifting",
+       "titleRu": "Пауэрлифтинг",
+       "count": 826,
+       "items": [
+        {
+         "id": ":category:Weightlifting rods and cuffs",
+         "titleRu": "Лямки и манжеты для тяги",
+         "count": 475,
+         "items": []
+        },
+        {
+         "id": ":category:Weight belts",
+         "titleRu": "Атлетические пояса",
+         "count": 242,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Yoga goods",
+       "titleRu": "Йога и пилатес",
+       "count": 854,
+       "items": [
+        {
+         "id": ":category:Yoga blocks",
+         "titleRu": "Блоки для йоги",
+         "count": 595,
+         "items": []
+        },
+        {
+         "id": ":category:Yoga straps",
+         "titleRu": "Ремни для йоги",
+         "count": 139,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Active type of recreation",
+       "titleRu": "Активный вид отдыха",
+       "count": 969,
+       "items": [
+        {
+         "id": ":category:Darts",
+         "titleRu": "Дартс",
+         "count": 365,
+         "items": []
+        },
+        {
+         "id": ":category:Billiard supplies",
+         "titleRu": "Бильярд",
+         "count": 476,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Equestrian equipment",
+       "titleRu": "Конный спорт",
+       "count": 517,
+       "items": [
+        {
+         "id": ":category:Halters for horses",
+         "titleRu": "Недоуздки и уздечки для лошадей",
+         "count": 200,
+         "items": []
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "top": {
+    "id": ":category:Categories",
+    "title": "Все категории",
+    "titleRu": "Все категории",
+    "link": "/c/categories/",
+    "active": false,
+    "count": 304156,
+    "popularity": 528918,
+    "expanded": true
+   }
+  },
+  "cards": []
+ }
+}

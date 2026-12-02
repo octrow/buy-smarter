@@ -24,6 +24,7 @@ from buysmarter.cli.console import (
     render_no_substance,
     render_used,
 )
+from buysmarter.cli.gifts import gifts_app
 from buysmarter.cli.history import history, refresh
 from buysmarter.cli.learning import learn_before_search, search_and_follow_up
 from buysmarter.cli.prefs import prefs_app
@@ -382,6 +383,7 @@ app.add_typer(prefs_app, name="prefs")
 app.add_typer(category_app, name="category")
 app.add_typer(style_app, name="style")
 app.add_typer(reports_app, name="reports")
+app.add_typer(gifts_app, name="gifts")
 
 
 def _provider(name: str) -> str:

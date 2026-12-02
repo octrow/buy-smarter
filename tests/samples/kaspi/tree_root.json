@@ -1,0 +1,81 @@
+{
+ "data": {
+  "treeCategory": {
+   "items": [
+    {
+     "id": ":category:Car goods",
+     "titleRu": "Автотовары",
+     "count": 915877,
+     "items": [
+      {
+       "id": ":category:Replacement parts",
+       "titleRu": "Автозапчасти",
+       "count": 733600,
+       "items": []
+      },
+      {
+       "id": ":category:Car accessories",
+       "titleRu": "Автоаксессуары",
+       "count": 80778,
+       "items": []
+      },
+      {
+       "id": ":category:Car chemistry and car care products",
+       "titleRu": "Автохимия и автокосметика",
+       "count": 28036,
+       "items": []
+      },
+      {
+       "id": ":category:Protection and exterior tuning",
+       "titleRu": "Защита и внешний тюнинг",
+       "count": 24118,
+       "items": []
+      }
+     ]
+    },
+    {
+     "id": ":category:Sports and outdoors",
+     "titleRu": "Спорт, туризм",
+     "count": 304157,
+     "items": [
+      {
+       "id": ":category:Fishing equipment",
+       "titleRu": "Товары для рыбалки",
+       "count": 133679,
+       "items": []
+      },
+      {
+       "id": ":category:Sports protection",
+       "titleRu": "Спортивная защита и экипировка",
+       "count": 16105,
+       "items": []
+      },
+      {
+       "id": ":category:Fitness",
+       "titleRu": "Товары для фитнеса",
+       "count": 22014,
+       "items": []
+      },
+      {
+       "id": ":category:Camping and hiking",
+       "titleRu": "Туризм и отдых на природе",
+       "count": 42336,
+       "items": []
+      }
+     ]
+    }
+   ],
+   "top": {
+    "id": ":category:Categories",
+    "title": "Все категории",
+    "titleRu": "Все категории",
+    "link": "/c/categories/",
+    "active": false,
+    "count": 9627427,
+    "popularity": 3747389,
+    "expanded": true
+   }
+  },
+  "cards": []
+ }
+}

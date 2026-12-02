@@ -1,7 +1,8 @@
 """SQLAlchemy 2 typed ORM models for the persistence layer.
 
 Products, seller offers, price-history snapshots, reviews, single-user
-preferences, LLM-generated category schemas and style vectors. The LLM response cache
+preferences, LLM-generated category schemas, style vectors, and the gift showcase's catalog
+sections and cards. The LLM response cache
 (``LlmCache``) lives in ``buysmarter.llm.models``.
 """
 
@@ -9,6 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    CheckConstraint,
     Float,
     ForeignKey,
     Integer,
@@ -143,5 +145,64 @@ class StyleVector(Base):
     label: Mapped[str | None] = mapped_column(Text, nullable=True)
     vector: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, default=utcnow, server_default=func.now()
+    )
+
+
+class CatalogSection(Base):
+    """One node of a marketplace's catalog tree with its section priority (terms: CONTEXT.md).
+
+    ``code`` is the marketplace's own id, sent back as the filter (Kaspi:
+    ``:category:Camping and hiking``); ``path`` is the chain of titles, root first. ``count`` is
+    the number of goods under the walk's price cap. ``user_priority`` is the user's own value:
+    only the user writes it. ``collected_at`` is when the last finished walk of the section began.
+    """
+
+    __tablename__ = "catalog_sections"
+    __table_args__ = (
+        UniqueConstraint("source", "code", name="uq_catalog_sections_source_code"),
+        CheckConstraint("auto_priority BETWEEN 0 AND 3", name="ck_catalog_sections_auto_priority"),
+        CheckConstraint("user_priority BETWEEN 0 AND 3", name="ck_catalog_sections_user_priority"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(16))
+    code: Mapped[str] = mapped_column(String(256))
+    parent_code: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    title: Mapped[str] = mapped_column(Text)
+    path: Mapped[list[str]] = mapped_column(JsonType)
+    level: Mapped[int] = mapped_column(Integer)
+    count: Mapped[int] = mapped_column(Integer)
+    auto_priority: Mapped[int] = mapped_column(Integer)
+    user_priority: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    collected_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class Card(Base):
+    """A product as a catalog walk found it: its section, place in the popular order and price.
+
+    One card per product. A later walk updates everything but ``gift_appeal`` (the assistant's
+    estimate) and ``gift_mark`` (the user's 0-3). A card collected before its section's
+    ``collected_at`` was not in that section's last walk: its price and place are from an older one.
+    """
+
+    __tablename__ = "cards"
+    __table_args__ = (
+        UniqueConstraint("product_id", name="uq_cards_product_id"),
+        CheckConstraint("gift_mark BETWEEN 0 AND 3", name="ck_cards_gift_mark"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+    section_id: Mapped[int] = mapped_column(
+        ForeignKey("catalog_sections.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+    price: Mapped[int] = mapped_column(Integer)
+    delivery: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    image_urls: Mapped[list[str]] = mapped_column(JsonType)
+    gift_appeal: Mapped[float | None] = mapped_column(Float, nullable=True)
+    gift_mark: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    collected_at: Mapped[datetime] = mapped_column(
         UTCDateTime, default=utcnow, server_default=func.now()
     )

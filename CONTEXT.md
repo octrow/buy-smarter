@@ -87,3 +87,35 @@ _Avoid_: size profile (a size is the label on the goods, not the body)
 **Seller question**:
 A ready message in Chinese and English to send a seller before buying from a Chinese source, filled with the user's body measurements: the size chart in centimetres, the parcel weight, proof of authenticity. Shown only when the size, weight or authenticity of a Chinese offer is not settled by its page.
 _Avoid_: seller template, chat script
+
+**Catalog section**:
+One node of a marketplace's own catalog tree ("Спорт, туризм → Туризм и отдых на природе → Кемпинг"). It belongs to the marketplace, not to the assistant: a category profile is keyed by a product type, a catalog section by the marketplace's tree.
+_Avoid_: category (that is the assistant's knowledge about a product type)
+
+**Catalog walk**:
+Collecting the most popular cards of catalog sections under a price cap, with no search phrase and no request behind it. A walk is repeated to refresh; a repeat adds to what is stored and never erases a gift mark.
+_Avoid_: parsing, search (a search starts from the user's request)
+
+**Section priority**:
+How much the user expects a catalog section to hold something worth giving, 0 to 3; 0 leaves the section out of the walk, a higher value walks it deeper and earlier. Its automatic value comes from Jev; the user's own value wins over it, and no automatic writer ever changes it. A user's value on a section also covers the sections under it that have none of their own.
+_Avoid_: weight, section rating
+
+**Card**:
+A product as a marketplace lists it in a catalog section: title, price, photos, rating, review count, link and its place in the popular order, each kept with the time it was collected. A card is browsed, not ranked.
+_Avoid_: offer (one seller's price for a product in a ranked answer), item
+
+**Gift appeal**:
+The assistant's own estimate of how much a card looks like a gift. It only orders the showcase; it never hides a card.
+_Avoid_: score (that is the ranking score out of 100), relevance
+
+**Gift mark**:
+The user's own mark on a card, 0 to 3, the same scale the user gives to gift ideas.
+_Avoid_: rating (the marketplace's stars), like, score
+
+**Shortlist**:
+The cards with a gift mark of 1 or more. It can be exported, and its prices can be checked again without a new catalog walk.
+_Avoid_: favourites, wishlist (a wishlist is what the user wants for themself)
+
+**Showcase**:
+The collected cards shown for browsing, ordered by gift appeal, where the user gives gift marks. It is a separate flow from the ranked answer: nothing is searched, filtered out or given a role.
+_Avoid_: feed of recommendations, report

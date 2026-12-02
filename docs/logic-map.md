@@ -438,6 +438,19 @@ It runs all sources without category knowledge, ranking or LLM.
 Feeds: step 11.
 Module: `services/price_tracking`
 
+### Catalog walk (gift showcase)
+
+Collects the popular cards of Kaspi's catalog sections under a price cap; no request and no search phrase stand behind it, nothing is ranked. Entry: `buysmarter gifts`.
+- Tree: `gifts sections` reads the stored tree of catalog sections; when none is stored (or on `--refresh`) it asks Kaspi once for the top sections and once per top section (each answer's `treeCategory` goes two levels down), about 22 requests. Three levels are stored with the count of goods under the price bucket «до 10 000 т». A repeated read updates titles, places and counts and keeps both priorities and the time of the last walk.
+- Priority: every section has an automatic priority (2; Автозапчасти, Автохимия и автокосметика, Защита и внешний тюнинг and everything under them start at 0) and may have the user's own (`gifts sections set <раздел> <0-3|auto>`). The user's value on a section also covers the sections under it that have none of their own.
+- Plan: a section holding more goods than the threshold (50 000, `--threshold`) gives way to its subsections; the third level is walked whatever its size; priority 0 leaves a section out. Sections go from priority 3 down.
+- Walk: `gifts collect [раздел]` asks 2 / 5 / 20 pages of 12 cards for priority 1 / 2 / 3, in Kaspi's "popular" order, through `pl/results` on the Kaspi client's paced HTTP (`pl/filters`, the search endpoint, answers 400 from the third page on). Only the answer's own cards are read, not `promotedCards`. A page shorter than 12 ends the section. A card dearer than `--cap` (default and maximum 10 000 ₸) is not stored.
+- Stored per card: the product, a price snapshot, the section, the place in the popular order, the delivery term, all photo links. Gift appeal and the gift mark of a card seen before stay.
+- Fresh: a section walked in the last 7 days is not asked again. The section keeps the time its last finished walk began; a card of the section collected before that was not in it.
+- Kaspi refuses (429, 5xx, any HTTP or network failure) or answers 200 with something the walk cannot read (not JSON, no list of cards, a tree without sections): the walk stops at that section and says so (exit code 1); what is stored stays, and the next run goes on from the same section because the ones before it are fresh.
+Feeds: nothing in the ranked answer; the price snapshots show in `history`.
+Module: `services/catalog_walk`, `cli/gifts`, `db/repo`
+
 ### Doctor
 
 Checks the environment: LLM route, browser for Ozon, store, sources, the clothing-style module (the `style` extra installed? its model downloaded? — about 300 MB on first use, pinned and checked by SHA-256, `style/weights`).

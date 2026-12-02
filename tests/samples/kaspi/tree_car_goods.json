@@ -1,0 +1,775 @@
+{
+ "data": {
+  "treeCategory": {
+   "items": [
+    {
+     "id": ":category:Car goods",
+     "titleRu": "Автотовары",
+     "count": 915909,
+     "items": [
+      {
+       "id": ":category:Replacement parts",
+       "titleRu": "Автозапчасти",
+       "count": 733631,
+       "items": [
+        {
+         "id": ":category:Engine",
+         "titleRu": "Двигатель",
+         "count": 165899,
+         "items": []
+        },
+        {
+         "id": ":category:Autoeletrics",
+         "titleRu": "Автоэлектрика",
+         "count": 36874,
+         "items": []
+        },
+        {
+         "id": ":category:Car chassis",
+         "titleRu": "Ходовая часть",
+         "count": 187003,
+         "items": []
+        },
+        {
+         "id": ":category:Car body parts",
+         "titleRu": "Кузовные детали",
+         "count": 35992,
+         "items": []
+        },
+        {
+         "id": ":category:Cooling system",
+         "titleRu": "Система охлаждения",
+         "count": 31244,
+         "items": []
+        },
+        {
+         "id": ":category:Car filters",
+         "titleRu": "Автомобильные фильтры",
+         "count": 81862,
+         "items": []
+        },
+        {
+         "id": ":category:Brake system",
+         "titleRu": "Тормозная система",
+         "count": 85228,
+         "items": []
+        },
+        {
+         "id": ":category:Transmission",
+         "titleRu": "Трансмиссия",
+         "count": 32267,
+         "items": []
+        },
+        {
+         "id": ":category:Car interior parts",
+         "titleRu": "Детали салона",
+         "count": 14403,
+         "items": []
+        },
+        {
+         "id": ":category:Steering",
+         "titleRu": "Рулевое управление",
+         "count": 47882,
+         "items": []
+        },
+        {
+         "id": ":category:Fuel supply system",
+         "titleRu": "Топливная система",
+         "count": 5663,
+         "items": []
+        },
+        {
+         "id": ":category:Car exhaust system",
+         "titleRu": "Выхлопная система",
+         "count": 6830,
+         "items": []
+        },
+        {
+         "id": ":category:Air Intake Systems",
+         "titleRu": "Воздушная система",
+         "count": 1791,
+         "items": []
+        },
+        {
+         "id": ":category:Heating and air conditioning",
+         "titleRu": "Отопление и кондиционирование",
+         "count": 693,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Car accessories",
+       "titleRu": "Автоаксессуары",
+       "count": 80778,
+       "items": [
+        {
+         "id": ":category:Other car accessories",
+         "titleRu": "Прочие аксессуары для автомобиля",
+         "count": 10874,
+         "items": []
+        },
+        {
+         "id": ":category:Automotive seat covers",
+         "titleRu": "Чехлы для салона",
+         "count": 1943,
+         "items": []
+        },
+        {
+         "id": ":category:Car mats and accessories",
+         "titleRu": "Коврики для автомобиля и аксессуары",
+         "count": 4436,
+         "items": []
+        },
+        {
+         "id": ":category:Protective tents-covers",
+         "titleRu": "Защитные тенты-чехлы",
+         "count": 1120,
+         "items": []
+        },
+        {
+         "id": ":category:Car organizers and bags",
+         "titleRu": "Автомобильные органайзеры и сумки",
+         "count": 3572,
+         "items": []
+        },
+        {
+         "id": ":category:Wiper blades",
+         "titleRu": "Щетки стеклоочистителей",
+         "count": 11929,
+         "items": []
+        },
+        {
+         "id": ":category:Car curtains",
+         "titleRu": "Автомобильные шторки и зонты",
+         "count": 2439,
+         "items": []
+        },
+        {
+         "id": ":category:Car business cards",
+         "titleRu": "Автомобильные визитки",
+         "count": 1164,
+         "items": []
+        },
+        {
+         "id": ":category:Car dashboard covers",
+         "titleRu": "Накидки на панель приборов автомобиля",
+         "count": 29050,
+         "items": []
+        },
+        {
+         "id": ":category:Steering wheel covers",
+         "titleRu": "Оплетки и чехлы на руль",
+         "count": 4314,
+         "items": []
+        },
+        {
+         "id": ":category:Car pillows",
+         "titleRu": "Автомобильные подушки",
+         "count": 1749,
+         "items": []
+        },
+        {
+         "id": ":category:Car wheel covers",
+         "titleRu": "Автомобильные колпаки",
+         "count": 1372,
+         "items": []
+        },
+        {
+         "id": ":category:Hood and trunk stops",
+         "titleRu": "Газовые упоры капота и багажника",
+         "count": 5384,
+         "items": []
+        },
+        {
+         "id": ":category:Car ashtrays",
+         "titleRu": "Автомобильные пепельницы",
+         "count": 305,
+         "items": []
+        },
+        {
+         "id": ":category:Security bolts and nuts",
+         "titleRu": "Секретные болты и гайки",
+         "count": 606,
+         "items": []
+        },
+        {
+         "id": ":category:Hub spacers",
+         "titleRu": "Ступичные проставки",
+         "count": 439,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Car chemistry and car care products",
+       "titleRu": "Автохимия и автокосметика",
+       "count": 28036,
+       "items": [
+        {
+         "id": ":category:Car interior care",
+         "titleRu": "Уход за салоном автомобиля",
+         "count": 13098,
+         "items": []
+        },
+        {
+         "id": ":category:Car wash accessories",
+         "titleRu": "Принадлежности для мойки автомобилей",
+         "count": 7679,
+         "items": []
+        },
+        {
+         "id": ":category:Car glass and headlight care",
+         "titleRu": "Уход за стеклами и фарами автомобилей",
+         "count": 514,
+         "items": []
+        },
+        {
+         "id": ":category:Car body care",
+         "titleRu": "Уход за кузовом автомобиля",
+         "count": 3229,
+         "items": []
+        },
+        {
+         "id": ":category:Adhesives and fixatives for car repair",
+         "titleRu": "Клеи, герметики и фиксаторы для ремонта автомобилей",
+         "count": 1324,
+         "items": []
+        },
+        {
+         "id": ":category:Car tire and rim care",
+         "titleRu": "Уход за шинами и дисками автомобилей",
+         "count": 1799,
+         "items": []
+        },
+        {
+         "id": ":category:Auto painting works",
+         "titleRu": "Автомалярные работы",
+         "count": 393,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Automotive equipments",
+       "titleRu": "Автомобильное оборудование",
+       "count": 5633,
+       "items": [
+        {
+         "id": ":category:Emergency equipment",
+         "titleRu": "Аварийное оборудование",
+         "count": 2957,
+         "items": []
+        },
+        {
+         "id": ":category:Heaters for the engine and car interior",
+         "titleRu": "Обогреватели и кондиционеры двигателя и салона",
+         "count": 749,
+         "items": []
+        },
+        {
+         "id": ":category:Chargers and start-chargers for cars",
+         "titleRu": "Зарядные и пуско-зарядные устройства для автомобилей",
+         "count": 279,
+         "items": []
+        },
+        {
+         "id": ":category:Car vacuum cleaners",
+         "titleRu": "Автопылесосы",
+         "count": 737,
+         "items": []
+        },
+        {
+         "id": ":category:Car inverters and converters",
+         "titleRu": "Автомобильные инверторы и преобразователи напряжения",
+         "count": 193,
+         "items": []
+        },
+        {
+         "id": ":category:Thermal insulation for car",
+         "titleRu": "Утеплители для автомобиля",
+         "count": 240,
+         "items": []
+        },
+        {
+         "id": ":category:Tow hitch accessories",
+         "titleRu": "Аксессуары для фаркопов",
+         "count": 305,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Oils and technical fluids",
+       "titleRu": "Масла и технические жидкости",
+       "count": 6145,
+       "items": [
+        {
+         "id": ":category:Antifreezes",
+         "titleRu": "Антифризы",
+         "count": 458,
+         "items": []
+        },
+        {
+         "id": ":category:Motor oils",
+         "titleRu": "Моторные масла",
+         "count": 2650,
+         "items": []
+        },
+        {
+         "id": ":category:Additives and flushing for cars",
+         "titleRu": "Присадки и промывки для автомобилей",
+         "count": 973,
+         "items": []
+        },
+        {
+         "id": ":category:Gear oils",
+         "titleRu": "Трансмиссионные масла",
+         "count": 1065,
+         "items": []
+        },
+        {
+         "id": ":category:Lubricants for cars",
+         "titleRu": "Смазки для автомобилей",
+         "count": 593,
+         "items": []
+        },
+        {
+         "id": ":category:Hydraulic fluids and oils",
+         "titleRu": "Гидравлические жидкости и масла",
+         "count": 133,
+         "items": []
+        },
+        {
+         "id": ":category:Brake fluids",
+         "titleRu": "Тормозные жидкости",
+         "count": 247,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Protection and exterior tuning",
+       "titleRu": "Защита и внешний тюнинг",
+       "count": 24118,
+       "items": [
+        {
+         "id": ":category:Films and tools for car wrapping",
+         "titleRu": "Пленки и инструменты для оклейки автомобиля",
+         "count": 13117,
+         "items": []
+        },
+        {
+         "id": ":category:Car deflectors",
+         "titleRu": "Автомобильные дефлекторы и спойлеры",
+         "count": 1410,
+         "items": []
+        },
+        {
+         "id": ":category:Car mudguards",
+         "titleRu": "Брызговики",
+         "count": 4366,
+         "items": []
+        },
+        {
+         "id": ":category:Car protective pads",
+         "titleRu": "Защитные накладки",
+         "count": 2283,
+         "items": []
+        },
+        {
+         "id": ":category:License plate frames",
+         "titleRu": "Рамки для автомобильных номеров",
+         "count": 1641,
+         "items": []
+        },
+        {
+         "id": ":category:Crankcase and gearbox protection",
+         "titleRu": "Защита картера и КПП",
+         "count": 432,
+         "items": []
+        },
+        {
+         "id": ":category:Noise insulation for cars",
+         "titleRu": "Шумоизоляция для автомобилей",
+         "count": 678,
+         "items": []
+        },
+        {
+         "id": ":category:Bumpers and sills protection",
+         "titleRu": "Защита бамперов и порогов",
+         "count": 182,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Auto repair tools",
+       "titleRu": "Автоинструменты",
+       "count": 4754,
+       "items": [
+        {
+         "id": ":category:Jacks",
+         "titleRu": "Автомобильные домкраты и подставки",
+         "count": 323,
+         "items": []
+        },
+        {
+         "id": ":category:Clip and cap strippers",
+         "titleRu": "Съемники клипс и пистонов обшивки салона",
+         "count": 311,
+         "items": []
+        },
+        {
+         "id": ":category:Balloon keys",
+         "titleRu": "Балонные ключи",
+         "count": 496,
+         "items": []
+        },
+        {
+         "id": ":category:Plunger grease guns",
+         "titleRu": "Плунжерные шприцы для смазки",
+         "count": 247,
+         "items": []
+        },
+        {
+         "id": ":category:Filter strippers",
+         "titleRu": "Фильтросъемники",
+         "count": 346,
+         "items": []
+        },
+        {
+         "id": ":category:Bearing pullers",
+         "titleRu": "Съемники подшипников",
+         "count": 286,
+         "items": []
+        },
+        {
+         "id": ":category:Pneumatic tire inflator",
+         "titleRu": "Пневмопистолеты для накачки шин",
+         "count": 169,
+         "items": []
+        },
+        {
+         "id": ":category:Bodywork straightening tool",
+         "titleRu": "Рихтовочный инструмент для кузовных работ",
+         "count": 340,
+         "items": []
+        },
+        {
+         "id": ":category:Cylinder head repair tools",
+         "titleRu": "Инструменты для ремонта ГБЦ",
+         "count": 384,
+         "items": []
+        },
+        {
+         "id": ":category:Pullers for steering",
+         "titleRu": "Съемники для рулевой",
+         "count": 175,
+         "items": []
+        },
+        {
+         "id": ":category:Circlip removers",
+         "titleRu": "Съемники стопорных колец",
+         "count": 302,
+         "items": []
+        },
+        {
+         "id": ":category:Brake system tools",
+         "titleRu": "Инструменты для тормозной и выхлопной систем",
+         "count": 113,
+         "items": []
+        },
+        {
+         "id": ":category:Candle heads and wrenches",
+         "titleRu": "Свечные головки и ключи",
+         "count": 263,
+         "items": []
+        },
+        {
+         "id": ":category:Clamp pliers",
+         "titleRu": "Клещи для автомобильных хомутов",
+         "count": 126,
+         "items": []
+        },
+        {
+         "id": ":category:Grease Gun Accessories",
+         "titleRu": "Комплектующие для смазочных шприцов",
+         "count": 232,
+         "items": []
+        },
+        {
+         "id": ":category:Accessories for jacks",
+         "titleRu": "Комплектующие к домкратам",
+         "count": 101,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Car electronics",
+       "titleRu": "Автоэлектроника",
+       "count": 2721,
+       "items": [
+        {
+         "id": ":category:DVRs",
+         "titleRu": "Видеорегистраторы",
+         "count": 259,
+         "items": []
+        },
+        {
+         "id": ":category:Car code readers",
+         "titleRu": "Автосканеры",
+         "count": 460,
+         "items": []
+        },
+        {
+         "id": ":category:Cigarette lighter splitters",
+         "titleRu": "Разветвители прикуривателя",
+         "count": 634,
+         "items": []
+        },
+        {
+         "id": ":category:Parking cameras",
+         "titleRu": "Парковочные камеры",
+         "count": 284,
+         "items": []
+        },
+        {
+         "id": ":category:Car antennas",
+         "titleRu": "Автомобильные антенны",
+         "count": 420,
+         "items": []
+        },
+        {
+         "id": ":category:Parking sensors",
+         "titleRu": "Парктроники",
+         "count": 215,
+         "items": []
+        },
+        {
+         "id": ":category:Auto electronics accessories",
+         "titleRu": "Аксессуары для автоэлектроники",
+         "count": 170,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Car audio",
+       "titleRu": "Автоакустика",
+       "count": 5350,
+       "items": [
+        {
+         "id": ":category:Head units",
+         "titleRu": "Автомагнитолы",
+         "count": 150,
+         "items": []
+        },
+        {
+         "id": ":category:Car acoustic",
+         "titleRu": "Колонки и сабвуферы",
+         "count": 201,
+         "items": []
+        },
+        {
+         "id": ":category:Car audio accessories",
+         "titleRu": "Аксессуары для автомобильной аудиотехники",
+         "count": 2755,
+         "items": []
+        },
+        {
+         "id": ":category:FM-transmitters",
+         "titleRu": "FM-трансмиттеры",
+         "count": 483,
+         "items": []
+        },
+        {
+         "id": ":category:Frames for car radios",
+         "titleRu": "Переходные рамки для автомагнитол",
+         "count": 1365,
+         "items": []
+        },
+        {
+         "id": ":category:Acoustic boxes and podiums for cars",
+         "titleRu": "Акустические короба и подиумы для автомобилей",
+         "count": 376,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Mototechnics",
+       "titleRu": "Мототехника",
+       "count": 7358,
+       "items": [
+        {
+         "id": ":category:Motorcycle parts",
+         "titleRu": "Мотозапчасти",
+         "count": 5893,
+         "items": []
+        },
+        {
+         "id": ":category:Motorcycle gear",
+         "titleRu": "Мотоэкипировка",
+         "count": 1124,
+         "items": []
+        },
+        {
+         "id": ":category:Components and accessories for motor vehicles",
+         "titleRu": "Комплектующие и аксессуары для мототехники",
+         "count": 322,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Car anti-theft devices",
+       "titleRu": "Автомобильные противоугонные устройства",
+       "count": 8960,
+       "items": [
+        {
+         "id": ":category:Key fobs and covers for car alarms",
+         "titleRu": "Брелоки и чехлы для автосигнализаций",
+         "count": 7914,
+         "items": []
+        },
+        {
+         "id": ":category:Anti-theft devices accessories",
+         "titleRu": "Аксессуары для противоугонных устройств",
+         "count": 978,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Car service equipment",
+       "titleRu": "Автосервисное оборудование",
+       "count": 1323,
+       "items": [
+        {
+         "id": ":category:Car diagnostic equipment",
+         "titleRu": "Приборы для диагностики авто",
+         "count": 528,
+         "items": []
+        },
+        {
+         "id": ":category:Pumps for transferring technical liquids",
+         "titleRu": "Насосы для перекачки технических жидкостей",
+         "count": 189,
+         "items": []
+        },
+        {
+         "id": ":category:Accessories for car service equipment",
+         "titleRu": "Аксессуары для автосервисного оборудования",
+         "count": 232,
+         "items": []
+        },
+        {
+         "id": ":category:Tire fitting equipment",
+         "titleRu": "Шиномонтажное оборудование",
+         "count": 224,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Tires",
+       "titleRu": "Шины",
+       "count": 2269,
+       "items": [
+        {
+         "id": ":category:Motorcycle tires",
+         "titleRu": "Мотошины",
+         "count": 126,
+         "items": []
+        },
+        {
+         "id": ":category:Motorcycle inner tubes",
+         "titleRu": "Камеры и ободные ленты для автомобилей и мотоциклов",
+         "count": 794,
+         "items": []
+        },
+        {
+         "id": ":category:Tire Accessories",
+         "titleRu": "Аксессуары для шин",
+         "count": 1349,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Car lighting",
+       "titleRu": "Автомобильное освещение",
+       "count": 2462,
+       "items": [
+        {
+         "id": ":category:Additional car lighting",
+         "titleRu": "Дополнительный автосвет",
+         "count": 2435,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:GBO",
+       "titleRu": "ГБО",
+       "count": 799,
+       "items": [
+        {
+         "id": ":category:GBO components",
+         "titleRu": "Комплектующие ГБО",
+         "count": 797,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Luggage systems",
+       "titleRu": "Багажные системы",
+       "count": 839,
+       "items": [
+        {
+         "id": ":category:Accessories for luggage systems",
+         "titleRu": "Аксессуары для багажных систем",
+         "count": 800,
+         "items": []
+        }
+       ]
+      },
+      {
+       "id": ":category:Specialty vehicles",
+       "titleRu": "Спецтехника",
+       "count": 703,
+       "items": [
+        {
+         "id": ":category:Components and accessories",
+         "titleRu": "Комплектующие и аксессуары для спецтехники",
+         "count": 410,
+         "items": []
+        },
+        {
+         "id": ":category:Snowmobile parts",
+         "titleRu": "Запчасти для снегоходов",
+         "count": 293,
+         "items": []
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "top": {
+    "id": ":category:Categories",
+    "title": "Все категории",
+    "titleRu": "Все категории",
+    "link": "/c/categories/",
+    "active": false,
+    "count": 915909,
+    "popularity": 698630,
+    "expanded": true
+   }
+  },
+  "cards": []
+ }
+}

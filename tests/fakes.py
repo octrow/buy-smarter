@@ -1,8 +1,11 @@
 """Shared test doubles."""
 
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
+import httpx
 from market_sources.base import RawOffer, RawProduct
 
 from buysmarter.capabilities import REGISTRY
@@ -62,3 +65,78 @@ class FakeSource:
 
     async def reviews(self, product_id: str) -> list[Any]:
         return []
+
+
+_KASPI_SAMPLES = Path(__file__).parent / "samples" / "kaspi"
+_KASPI_URL = httpx.Request("GET", "https://kaspi.kz/yml/product-view/pl/filters")
+SPORTS = ":category:Sports and outdoors"
+CAR_GOODS = ":category:Car goods"
+CAMPING = ":category:Camping and hiking"
+FISHING = ":category:Fishing equipment"
+
+
+def _kaspi_sample(name: str) -> dict[str, Any]:
+    return json.loads((_KASPI_SAMPLES / name).read_text())
+
+
+class FakeKaspiCatalog:
+    """Kaspi's catalog from saved responses: the tree of two top sections and one page of cards.
+
+    ``calls`` is every request as ``(section code, page)``; ``urls`` is where the pages of cards
+    were asked. Pages from ``full_pages`` on carry three cards, which ends a section.
+    ``fail_on`` answers 429 for that section; ``reverse`` turns the popular order around;
+    ``answer``, when set, is what every page of cards answers (an exception is raised).
+    """
+
+    city = "750000000"
+
+    def __init__(
+        self, *, full_pages: int = 99, fail_on: str | None = None, reverse: bool = False
+    ) -> None:
+        self.calls: list[tuple[str, int]] = []
+        self.urls: set[str] = set()
+        self.full_pages = full_pages
+        self.fail_on = fail_on
+        self.reverse = reverse
+        self.answer: Any = None
+        self.http = self  # the pages of cards go through the client's own HTTP
+        self.trees = {
+            "": _kaspi_sample("tree_root.json"),
+            SPORTS: _kaspi_sample("tree_sports.json"),
+            CAR_GOODS: _kaspi_sample("tree_car_goods.json"),
+        }
+        self.cards = _kaspi_sample("section_page.json")["data"]  # a saved `pl/results` answer
+
+    async def search(
+        self,
+        query: str,
+        page: int = 0,
+        sort: str = "relevance",
+        budget: int | None = None,
+        filters: str = "",
+    ) -> Any:
+        """The tree: the top sections, or one top section two levels down."""
+        self.calls.append((filters, page))
+        return self.trees[filters]
+
+    async def get_json(self, url: str, *, params: dict[str, Any], **_: Any) -> Any:
+        """A page of a section's cards; ``q`` is the price bucket, then the section code."""
+        price, _, name = params["q"].partition(":category:")
+        assert price == ":price:до 10 000 т", params["q"]
+        code, page = f":category:{name}", params["page"]
+        self.calls.append((code, page))
+        self.urls.add(url)
+        if code == self.fail_on:
+            response = httpx.Response(429, request=_KASPI_URL)
+            raise httpx.HTTPStatusError("429", request=_KASPI_URL, response=response)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        if self.answer is not None:
+            return self.answer
+        cards = self.cards if page < self.full_pages else self.cards[:3]
+        # A digit after the id makes every page its own twelve products.
+        cards = [{**card, "id": f"{card['id']}{page}"} for card in cards]
+        return {"data": cards[::-1] if self.reverse else cards, "promotedCards": None}
+
+    async def aclose(self) -> None:
+        pass
