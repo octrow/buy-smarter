@@ -3,6 +3,7 @@
 The cards, the filters and the gift marks are the core's (``services/showcase``), the texts the
 CLI's (``cli/gifts``), so either entry point sees what the other wrote. A key 0-3 gives the
 current card its gift mark; «Дальше» turns the page, and its cards without a mark get 0.
+Under the showcase: the shortlist, the catalog walk and the tree of sections (``gift_panels``).
 """
 
 import asyncio
@@ -37,12 +38,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from buysmarter.cli.gifts import CARD_HEADERS, NO_CARDS, PAGE_SIZE, card_rows, stored_sections
+from buysmarter.cli.gifts import CARD_HEADERS, NO_CARDS, PAGE_SIZE, card_rows
 from buysmarter.cli.prefs import STORE_DOWN
 from buysmarter.db.models import CatalogSection
-from buysmarter.gui.bridge import CoreRunner, Job
+from buysmarter.gui.bridge import CoreRunner, Job, in_turn
 from buysmarter.gui.prefs_fields import budget_box
-from buysmarter.gui.theme import PAGE_GAP, SPACE, Prose, card_body, set_state
+from buysmarter.gui.screens.gift_panels import (
+    PickFolder,
+    ShortlistPanel,
+    WalkPanel,
+    how,
+    pick_folder,
+)
+from buysmarter.gui.theme import PAGE_GAP, SPACE, Prose, caption, card_body, set_state
 from buysmarter.i18n import kzt
 from buysmarter.services import catalog_walk as walk
 from buysmarter.services import showcase
@@ -124,13 +132,6 @@ async def _page_after(query: dict[str, Any], turn: _Turn) -> _Page:
     return await _page(query, turn.offset)
 
 
-async def _in_turn[T](turn: asyncio.Lock, work: Coroutine[Any, Any, T]) -> T:
-    """Run ``work`` after the store work asked before it: a mark and a page turn reach the store
-    in the order of the key presses, each in a session of its own."""
-    async with turn:
-        return await work
-
-
 def _scroll_area(widget: QWidget) -> QScrollArea | None:
     """The scroll area ``widget`` sits in, if any (the window scrolls the whole screen)."""
     area = widget.parentWidget()
@@ -154,17 +155,11 @@ def _photo(path: Path) -> QPixmap:
     return QPixmap.fromImage(reader.read())
 
 
-def _caption(text: str) -> QLabel:
-    label = QLabel(text, wordWrap=True)
-    set_state(label, "role", "caption")
-    return label
-
-
 def _captioned(text: str, field: QWidget) -> QVBoxLayout:
     """``field`` with a small label above it (as the search form)."""
     column = QVBoxLayout()
     column.setSpacing(SPACE["xs"])
-    column.addWidget(_caption(text))
+    column.addWidget(caption(text))
     column.addWidget(field)
     return column
 
@@ -188,7 +183,7 @@ class _Tile(QFrame):
         layout.addWidget(self.photo)
         layout.addLayout(self._build_price_row())
         layout.addWidget(QLabel(card.title, wordWrap=True))
-        layout.addWidget(_caption(f"{card.section} · {card.delivery_text}"))
+        layout.addWidget(caption(f"{card.section} · {card.delivery_text}"))
         layout.addStretch(1)  # a short card in a row of tall ones keeps its text at the top
         for label in self.findChildren(QLabel):  # a click anywhere picks the tile
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -331,7 +326,9 @@ class GiftsScreen(QWidget):
 
     _photo_ready = Signal(int, object)  # (card id, file): the core loop thread -> the GUI thread
 
-    def __init__(self, runner: CoreRunner, open_url: OpenUrl = open_card) -> None:
+    def __init__(
+        self, runner: CoreRunner, open_url: OpenUrl = open_card, pick: PickFolder = pick_folder
+    ) -> None:
         super().__init__()
         self._runner = runner
         self._open_url = open_url
@@ -341,8 +338,11 @@ class GiftsScreen(QWidget):
         self._total = 0
         self._marks: dict[int, int | None] = {}  # the shown page: card id -> gift mark
         self._request = 0  # the newest load: an older one's answer is dropped
-        self._store_turn = asyncio.Lock()  # see ``_in_turn``
+        self._store_turn = (
+            asyncio.Lock()
+        )  # a mark and a page turn reach the store in the order of the keys
         self._photos: Job | None = None
+        self._keys_stay = False  # the next load does not take the keys (``_panel_done``)
         self.loaded = False  # the first page has arrived
         self._photo_ready.connect(self._show_photo)
         layout = QVBoxLayout(self)
@@ -352,7 +352,18 @@ class GiftsScreen(QWidget):
         layout.addWidget(self._build_filters())
         layout.addWidget(self._build_grid())
         layout.addLayout(self._build_pager())
+        self._build_panels(layout, pick)
         layout.addStretch(1)  # the grid is as tall as its rows: spare height goes below
+
+    def _build_panels(self, layout: QVBoxLayout, pick: PickFolder) -> None:
+        """The shortlist and the walk under the showcase: one of them asks Kaspi at a time."""
+        self.shortlist = ShortlistPanel(self._runner, pick)
+        self.walk = WalkPanel(self._runner)
+        self.walk.sections.connect(self._fill_sections)
+        for panel, other in ((self.shortlist, self.walk), (self.walk, self.shortlist)):
+            panel.busy.connect(other.setDisabled)
+            panel.changed.connect(self._panel_done)
+            layout.addWidget(panel)
 
     def _build_grid(self) -> _Grid:
         self.grid = _Grid()
@@ -407,7 +418,7 @@ class GiftsScreen(QWidget):
         inside = card_body(QVBoxLayout(card))
         inside.addLayout(row)
         inside.addWidget(self.status)
-        inside.addWidget(_caption(KEYS_HINT))
+        inside.addWidget(caption(KEYS_HINT))
         return card
 
     def _build_pager(self) -> QHBoxLayout:
@@ -427,9 +438,7 @@ class GiftsScreen(QWidget):
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt's name
         super().showEvent(event)
-        job = self._runner.submit(stored_sections())
-        job.finished.connect(self._fill_sections)
-        job.failed.connect(self._failed)
+        self.walk.reload()  # the tree: its paths fill the section field too
         self._reload(self._offset)
 
     def _fill_sections(self, sections: list[CatalogSection]) -> None:
@@ -454,7 +463,12 @@ class GiftsScreen(QWidget):
             self._query = query
             self._reload(0)
         else:  # the field names the shown section again: its "not found" line goes
-            self._say("" if self._marks else NO_CARDS)
+            self._say("" if self._marks else how(NO_CARDS))
+
+    def _panel_done(self) -> None:
+        """A panel's job ended: read the page again, and leave the keys where the user is."""
+        self._keys_stay = True
+        self._reload(self._offset)
 
     def _reload(self, offset: int) -> None:
         self._show(_page(self._query, offset))
@@ -463,8 +477,11 @@ class GiftsScreen(QWidget):
         """Fill the screen with the page ``loading`` gives, unless a newer load was asked since."""
         self._request += 1
         request = self._request
-        job = self._runner.submit(_in_turn(self._store_turn, loading))
-        job.finished.connect(lambda page: self._fill(page) if request == self._request else None)
+        # Only this load leaves the keys where they are, whether it fills the screen or not.
+        fill = self._fill if self._keys_stay else self._fill_with_keys
+        self._keys_stay = False
+        job = self._runner.submit(in_turn(self._store_turn, loading))
+        job.finished.connect(lambda page: fill(page) if request == self._request else None)
         job.failed.connect(lambda text: self._failed(text) if request == self._request else None)
 
     def _fill(self, page: _Page) -> None:
@@ -472,15 +489,19 @@ class GiftsScreen(QWidget):
         self._marks = {card.id: card.gift_mark for card in page.cards}
         self.grid.show_cards(page.cards)
         self.grid.setVisible(bool(page.cards))
-        self._say("" if page.cards else NO_CARDS)
+        self._say("" if page.cards else how(NO_CARDS))
         self._render()
-        if not (self.section.hasFocus() or self.cap.hasFocus()):
-            self.grid.setFocus()  # the keys mark at once, without a click first
         if self._photos is not None:
             self._photos.cancel()  # the photos of a page no longer shown
         cards = [*page.cards, *page.upcoming]
         self._photos = self._runner.submit(showcase.load_photos(cards, self._photo_ready.emit))
         self.loaded = True
+
+    def _fill_with_keys(self, page: _Page) -> None:
+        """Fill the screen and give the grid the keys: they mark at once, without a click first."""
+        self._fill(page)
+        if not (self.section.hasFocus() or self.cap.hasFocus()):
+            self.grid.setFocus()
 
     def _render(self) -> None:
         shown = len(self._marks)
@@ -503,7 +524,7 @@ class GiftsScreen(QWidget):
         if (tile := self.grid.tile(card_id)) is not None:
             tile.set_mark(mark)
         self._render()
-        marking = _in_turn(self._store_turn, showcase.mark_cards([card_id], mark))
+        marking = in_turn(self._store_turn, showcase.mark_cards([card_id], mark))
         self._runner.submit(marking).failed.connect(self._failed)
 
     def _fits(self, mark: int) -> bool:

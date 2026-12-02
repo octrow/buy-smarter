@@ -114,9 +114,27 @@ def _grab_screens(window: object, settle: Callable[[], None], out: Path) -> None
             window.grab().save(str(out / name))
             print(name)
         window.resize(*_SIZE)
+    _grab_gifts(window, settle, out)
     _grab_clarification(window, settle, out)
     _grab_learning(window, settle, out)
     _grab_category(window, settle, out)
+
+
+def _grab_gifts(window: object, settle: Callable[[], None], out: Path) -> None:
+    """«Подарки» full length: the panels under the showcase, a top section open in the tree."""
+    window._show_screen(window.gifts)
+    settle()
+    tree = window.gifts.walk.tree
+    top = tree.topLevelItem(tree.topLevelItemCount() - 1)
+    top.setExpanded(True)
+    tree.setCurrentItem(top.child(0))
+    for suffix, size in (("", _SIZE), ("-960x640", _SMALL)):
+        window.resize(*size)
+        settle()
+        name = f"gifts-full{suffix}.png"
+        window.stack.currentWidget().widget().grab().save(str(out / name))  # the whole page
+        print(name)
+    window.resize(*_SIZE)
 
 
 def _scroll_top(window: object) -> None:

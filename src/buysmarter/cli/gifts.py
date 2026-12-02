@@ -42,21 +42,12 @@ STOPPED = (
     "Собранное сохранено, повторный запуск продолжит с этого раздела."
 )
 KASPI_DOWN = "Kaspi не ответил ({error}). Дерево разделов не прочитано, попробуйте позже."
-LEFT_OUT = (
-    "«{title}»: приоритет 0, раздел не обходится. "
-    'Включить: buysmarter gifts sections set "{title}" 2.'
-)
-UNRATED = (
-    "Без подарочности: {cards} (Jev не ответил), эти карточки идут в порядке популярности. "
-    "Дооценить: buysmarter gifts rate."
-)
+LEFT_OUT = "«{title}»: приоритет 0, раздел не обходится."
+UNRATED = "Без подарочности: {cards} (Jev не ответил), эти карточки идут в порядке популярности."
 RATED = "Jev оценил разделов: {sections} из {asked_sections}, карточек: {cards} из {asked_cards}."
 BY_PRIORITY = "Разделов с автоматическим приоритетом: {counts}."
-JEV_DOWN = (
-    "Jev не ответил: приоритеты разделов и подарочность карточек остались прежними. "
-    "Проверка: buysmarter doctor."
-)
-NO_TREE = "Дерево разделов ещё не прочитано. Сначала: buysmarter gifts sections."
+JEV_DOWN = "Jev не ответил: приоритеты разделов и подарочность карточек остались прежними."
+NO_TREE = "Дерево разделов ещё не прочитано."
 AUTO = "auto"
 CARD_HEADERS = ("№", "Карточка", "Цена", "Раздел", "Подарочность", "Балл", "Доставка", "Цена от")
 NO_VALUE = "—"
@@ -68,16 +59,14 @@ SEEN = (
     "Просмотрено: карточкам этой страницы без балла поставлен 0 ({cards}). "
     "Поднять: buysmarter gifts mark <номера> <1-3>."
 )
-NO_CARDS = "Карточек под эти условия нет. Собрать: buysmarter gifts collect."
+NO_CARDS = "Карточек под эти условия нет."
 MARK_OR_UNMARKED = "Либо --mark, либо --unmarked: карточка без балла не проходит ни под один балл."
 BAD_CARDS = "Номера карточек — числа через запятую, как в первой колонке buysmarter gifts list."
 NO_SUCH_CARDS = (
     "Карточек с номерами {ids} нет, балл не поставлен ни одной. Номера: buysmarter gifts list."
 )
 MARKED = "Балл {mark}: {titles}."
-EMPTY_SHORTLIST = (
-    "В шорт-листе пусто: в него попадают карточки с баллом 1 и выше (buysmarter gifts mark)."
-)
+EMPTY_SHORTLIST = "В шорт-листе пусто: в него попадают карточки с баллом 1 и выше."
 CHECKED = "Проверено карточек: {checked}, изменений: {changes}."
 REFRESH_STOPPED = (
     "Kaspi не ответил ({error}): проверено {checked} из {total}. "
@@ -88,6 +77,16 @@ CHANGE_BACK = "«{title}»: снова в продаже, {price}"
 CHANGE = "«{title}»: {changes}"
 CHANGE_DELIVERY = "доставка {old} → {new}"
 EXPORTED = "Шорт-лист: карточек {cards}."
+# What to do about a line, as the CLI names it; the «Подарки» screen names its own buttons
+# after the same lines.
+_HOW = {
+    LEFT_OUT: ' Включить: buysmarter gifts sections set "{title}" 2.',
+    UNRATED: " Дооценить: buysmarter gifts rate.",
+    JEV_DOWN: " Проверка: buysmarter doctor.",
+    NO_TREE: " Сначала: buysmarter gifts sections.",
+    NO_CARDS: " Собрать: buysmarter gifts collect.",
+    EMPTY_SHORTLIST: " Поставить балл: buysmarter gifts mark.",
+}
 
 gifts_app = typer.Typer(
     help="Gift showcase: walk Kaspi's catalog sections under a price cap.", no_args_is_help=True
@@ -109,6 +108,11 @@ def _thousands(number: int) -> str:
     return f"{number:,}".replace(",", " ")
 
 
+def _how(line: str) -> str:
+    """``line`` with what to do about it."""
+    return line + _HOW[line]
+
+
 def priority_cell(section: CatalogSection, by_code: dict[str, CatalogSection]) -> str:
     """The priority a walk uses and whose it is: "3 ваш", "0 сверху", or the automatic "2"."""
     priority = walk.effective_priority(section, by_code)
@@ -117,8 +121,22 @@ def priority_cell(section: CatalogSection, by_code: dict[str, CatalogSection]) -
     return str(priority) if priority == section.auto_priority else f"{priority} сверху"
 
 
+def section_cells(
+    section: CatalogSection, by_code: dict[str, CatalogSection], planned: set[str]
+) -> list[str]:
+    """One section under ``HEADERS``; pages only where the walk asks (``planned``: its codes)."""
+    priority = walk.effective_priority(section, by_code)
+    return [
+        section.title,
+        _thousands(section.count),
+        priority_cell(section, by_code),
+        str(walk.PAGES_BY_PRIORITY[priority]) if section.code in planned else NO_VALUE,
+        section.collected_at.strftime("%Y-%m-%d") if section.collected_at else NO_VALUE,
+    ]
+
+
 def section_rows(sections: list[CatalogSection], threshold: int) -> list[list[str]]:
-    """The tree, parents before their subsections; pages only where the walk asks."""
+    """The tree, parents before their subsections, a level indented under the one above."""
     by_code = {s.code: s for s in sections}
     planned = {s.code for s in walk.walk_plan(sections, threshold)}
     children: dict[str | None, list[CatalogSection]] = {}
@@ -127,18 +145,8 @@ def section_rows(sections: list[CatalogSection], threshold: int) -> list[list[st
     rows: list[list[str]] = []
 
     def visit(section: CatalogSection) -> None:
-        priority = walk.effective_priority(section, by_code)
-        pages = str(walk.PAGES_BY_PRIORITY[priority]) if section.code in planned else "—"
-        collected = section.collected_at.strftime("%Y-%m-%d") if section.collected_at else "—"
-        rows.append(
-            [
-                "  " * (section.level - 1) + section.title,
-                _thousands(section.count),
-                priority_cell(section, by_code),
-                pages,
-                collected,
-            ]
-        )
+        title, *cells = section_cells(section, by_code, planned)
+        rows.append(["  " * (section.level - 1) + title, *cells])
         for child in children.get(section.code, []):
             visit(child)
 
@@ -147,23 +155,32 @@ def section_rows(sections: list[CatalogSection], threshold: int) -> list[list[st
     return rows
 
 
-def plan_line(sections: list[CatalogSection], threshold: int) -> str:
+def plan_line(sections: list[CatalogSection], threshold: int, min_priority: int = 1) -> str:
+    """How many sections of ``min_priority`` and up a walk asks, and in how many requests."""
     by_code = {s.code: s for s in sections}
-    plan = walk.walk_plan(sections, threshold)
-    requests = sum(walk.PAGES_BY_PRIORITY[walk.effective_priority(s, by_code)] for s in plan)
+    asked = [walk.effective_priority(s, by_code) for s in walk.walk_plan(sections, threshold)]
+    plan = [priority for priority in asked if priority >= min_priority]
+    requests = sum(walk.PAGES_BY_PRIORITY[priority] for priority in plan)
     return PLAN.format(
         sections=len(plan), threshold=_thousands(threshold), requests=_thousands(requests)
     )
 
 
-async def _load(refresh: bool = False) -> list[CatalogSection]:
+async def read_tree(refresh: bool = False) -> list[CatalogSection]:
+    """The stored tree; read from Kaspi when none is stored or on ``refresh``."""
     async with walk.kaspi_client() as client:
         return await walk.load_sections(client, refresh=refresh)
 
 
+async def save_priority(section_id: int, priority: int | None) -> None:
+    """Write the user's own section priority; ``None`` gives back the automatic one."""
+    async with async_session() as session:
+        await repo.set_section_priority(session, section_id, priority)
+
+
 def _sections(refresh: bool = False) -> list[CatalogSection]:
     try:
-        return asyncio.run(_load(refresh))
+        return asyncio.run(read_tree(refresh))
     except walk.WALK_ERRORS as exc:
         console.print(f"[red]{escape(KASPI_DOWN.format(error=walk.failure(exc)))}[/red]")
         raise typer.Exit(1) from exc
@@ -215,14 +232,22 @@ def set_priority(
         raise typer.Exit(1)
     picked = _pick(_sections(), section)
     value = None if priority == AUTO else int(priority)
+    asyncio.run(save_priority(picked.id, value))
+    console.print(escape(priority_line(picked.title, value)), soft_wrap=True)
 
-    async def save() -> None:
-        async with async_session() as session:
-            await repo.set_section_priority(session, picked.id, value)
 
-    asyncio.run(save())
-    text = PRIORITY_AUTO if value is None else PRIORITY_SET
-    console.print(escape(text.format(title=picked.title, priority=value)), soft_wrap=True)
+def priority_line(title: str, priority: int | None) -> str:
+    text = PRIORITY_AUTO if priority is None else PRIORITY_SET
+    return text.format(title=title, priority=priority)
+
+
+def total_line(result: walk.WalkResult) -> str:
+    return TOTAL.format(
+        sections=len(result.walked),
+        cards=sum(w.cards for w in result.walked),
+        requests=sum(w.requests for w in result.walked),
+        fresh=result.fresh,
+    )
 
 
 @gifts_app.command()
@@ -260,7 +285,7 @@ def collect(
                 section=only,
                 cap=cap,
                 threshold=threshold,
-                min_priority=1 if only else priority,
+                min_priority=priority,
                 on_section=done,
             )
 
@@ -269,61 +294,56 @@ def collect(
     except walk.WALK_ERRORS as exc:
         console.print(f"[red]{escape(KASPI_DOWN.format(error=walk.failure(exc)))}[/red]")
         raise typer.Exit(1) from exc
-    console.print(
-        escape(
-            TOTAL.format(
-                sections=len(result.walked),
-                cards=sum(w.cards for w in result.walked),
-                requests=sum(w.requests for w in result.walked),
-                fresh=result.fresh,
-            )
-        ),
-        soft_wrap=True,
-    )
-    unrated = sum(w.unrated for w in result.walked)
-    if unrated:
-        console.print(f"[yellow]{escape(UNRATED.format(cards=unrated))}[/yellow]", soft_wrap=True)
-    if only and not (result.walked or result.fresh or result.stopped_at):
-        console.print(
-            f"[yellow]{escape(LEFT_OUT.format(title=only.title))}[/yellow]", soft_wrap=True
-        )
+    console.print(escape(total_line(result)), soft_wrap=True)
+    if unrated := result.unrated:
+        _warn(_how(UNRATED).format(cards=unrated))
+    if only and result.idle:
+        _warn(_how(LEFT_OUT).format(title=only.title))
     if result.stopped_at:
         text = STOPPED.format(error=result.error, title=result.stopped_at)
         console.print(f"[red]{escape(text)}[/red]", soft_wrap=True)
         raise typer.Exit(1)
 
 
-@gifts_app.command()
-def rate() -> None:
-    """Ask Jev again: the automatic priority of every section, gift appeal of the unrated cards."""
+type JevAnswers = tuple[walk.JevRun, walk.JevRun, list[CatalogSection]]
 
-    async def run() -> tuple[walk.JevRun, walk.JevRun, list[CatalogSection]]:
-        sections = await walk.rate_sections()
-        # Jev answered for no section: it is away, the cards would only wait for its timeout.
-        away = sections.asked and not sections.answered
-        cards = walk.JevRun() if away else await walk.rate_cards()
-        async with async_session() as session:
-            return sections, cards, await repo.list_sections(session, walk.SOURCE)
 
-    sections, cards, rows = asyncio.run(run())
-    if not rows:
-        console.print(f"[yellow]{escape(NO_TREE)}[/yellow]", soft_wrap=True)
-        raise typer.Exit(1)
-    if not sections.answered + cards.answered:
-        console.print(f"[red]{escape(JEV_DOWN)}[/red]", soft_wrap=True)
-        raise typer.Exit(1)
-    text = RATED.format(
+async def rate_again() -> JevAnswers:
+    """Ask Jev about every section and every unrated card: (sections, cards, the tree after)."""
+    sections = await walk.rate_sections()
+    # Jev answered for no section: it is away, the cards would only wait for its timeout.
+    away = sections.asked and not sections.answered
+    cards = walk.JevRun() if away else await walk.rate_cards()
+    return sections, cards, await stored_sections()
+
+
+def rated_lines(sections: walk.JevRun, cards: walk.JevRun, rows: list[CatalogSection]) -> list[str]:
+    """What Jev answered, and how many sections now stand at each automatic priority."""
+    counts = ", ".join(
+        f"приоритет {p} — {sum(s.auto_priority == p for s in rows)}"
+        for p in sorted(walk.PAGES_BY_PRIORITY, reverse=True)
+    )
+    rated = RATED.format(
         sections=sections.answered,
         asked_sections=sections.asked,
         cards=cards.answered,
         asked_cards=cards.asked,
     )
-    console.print(escape(text), soft_wrap=True)
-    counts = ", ".join(
-        f"приоритет {p} — {sum(s.auto_priority == p for s in rows)}"
-        for p in sorted(walk.PAGES_BY_PRIORITY, reverse=True)
-    )
-    console.print(escape(BY_PRIORITY.format(counts=counts)), soft_wrap=True)
+    return [rated, BY_PRIORITY.format(counts=counts)]
+
+
+@gifts_app.command()
+def rate() -> None:
+    """Ask Jev again: the automatic priority of every section, gift appeal of the unrated cards."""
+    sections, cards, rows = asyncio.run(rate_again())
+    if not rows:
+        _warn(_how(NO_TREE))
+        raise typer.Exit(1)
+    if not sections.answered + cards.answered:
+        _warn(_how(JEV_DOWN), "red")
+        raise typer.Exit(1)
+    for line in rated_lines(sections, cards, rows):
+        console.print(escape(line), soft_wrap=True)
 
 
 def card_rows(cards: list[showcase.ShowcaseCard]) -> list[list[str]]:
@@ -406,7 +426,7 @@ def list_cards(
     if section:
         stored = asyncio.run(stored_sections())
         if not stored:
-            _warn(NO_TREE)
+            _warn(_how(NO_TREE))
             raise typer.Exit(1)
         only = _pick(stored, section)
     cards, total = asyncio.run(
@@ -420,7 +440,7 @@ def list_cards(
         )
     )
     if not total:
-        _warn(NO_CARDS)
+        _warn(_how(NO_CARDS))
         raise typer.Exit(1)
     table = Table(*CARD_HEADERS, header_style="bold")
     for card, row in zip(cards, card_rows(cards), strict=True):
@@ -462,22 +482,31 @@ def mark(
     console.print(escape(MARKED.format(mark=value, titles=titles)), soft_wrap=True)
 
 
+async def check_shortlist() -> showcase.ShortlistRefresh:
+    """Check the shortlist's prices and delivery dates at Kaspi."""
+    async with walk.kaspi_client() as client:
+        return await showcase.refresh_shortlist(client)
+
+
+def refresh_lines(result: showcase.ShortlistRefresh) -> list[str]:
+    """How many cards a refresh checked, then a line a changed card; nothing for no shortlist."""
+    if not result.total:
+        return []
+    checked = CHECKED.format(checked=result.checked, changes=len(result.changes))
+    return [checked, *map(change_line, result.changes)]
+
+
+def refresh_stopped(result: showcase.ShortlistRefresh) -> str:
+    return REFRESH_STOPPED.format(**result.model_dump(include={"error", "checked", "total"}))
+
+
 def _refresh() -> showcase.ShortlistRefresh:
     """Check the shortlist at Kaspi and say what changed and whether Kaspi stopped it."""
-
-    async def run() -> showcase.ShortlistRefresh:
-        async with walk.kaspi_client() as client:
-            return await showcase.refresh_shortlist(client)
-
-    result = asyncio.run(run())
-    if result.total:
-        text = CHECKED.format(checked=result.checked, changes=len(result.changes))
-        console.print(escape(text), soft_wrap=True)
-    for change in result.changes:
-        console.print(escape(change_line(change)), soft_wrap=True)
+    result = asyncio.run(check_shortlist())
+    for line in refresh_lines(result):
+        console.print(escape(line), soft_wrap=True)
     if result.error:
-        text = REFRESH_STOPPED.format(**result.model_dump(include={"error", "checked", "total"}))
-        _warn(text, "red")
+        _warn(refresh_stopped(result), "red")
     return result
 
 
@@ -486,7 +515,7 @@ def refresh() -> None:
     """Check the shortlist's prices and delivery dates at Kaspi; list what changed."""
     result = _refresh()
     if not result.total:
-        _warn(EMPTY_SHORTLIST)
+        _warn(_how(EMPTY_SHORTLIST))
     if result.error or not result.total:
         raise typer.Exit(1)
 
@@ -506,7 +535,7 @@ def export(
         _refresh()  # Kaspi away: said above, the stored shortlist is written all the same
     exported = asyncio.run(showcase.export_shortlist(out))
     if exported is None:
-        _warn(EMPTY_SHORTLIST)
+        _warn(_how(EMPTY_SHORTLIST))
         raise typer.Exit(1)
     console.print(escape(EXPORTED.format(cards=exported.cards)), soft_wrap=True)
     for path in (exported.csv, exported.markdown):

@@ -140,6 +140,13 @@ class CoreRunner(QObject):
         self._thread.join(_SHUTDOWN_TIMEOUT_S)
 
 
+async def in_turn[T](turn: asyncio.Lock, work: Coroutine[Any, Any, T]) -> T:
+    """Run ``work`` after the work asked before it under the same ``turn``: jobs submitted one
+    after the other (two key presses) reach the store in that order."""
+    async with turn:
+        return await work
+
+
 async def _cancel_all() -> None:
     tasks = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
     for task in tasks:

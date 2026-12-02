@@ -60,7 +60,10 @@ buttons stays a plain label.
   12/600 muted on the sidebar tone, indented so cell text sits under them. A stretched text
   column (a title) keeps at least 160px; past that the table scrolls sideways. A column empty
   on every row is hidden («Родитель» on «Категории»). The photo grid on «Стиль» follows the
-  same rule, as tall as its rows, with square 96px tiles cut from each photo's centre.
+  same rule, as tall as its rows, with square 96px tiles cut from each photo's centre. So does
+  the tree of catalog sections on «Подарки»: as tall as its open rows, styled as a table, the
+  selected row on the soft accent; a title too long for its column ends in an ellipsis and
+  keeps its whole path in the tooltip.
 - Settings forms (`theme.form_rows`) put each label left of its field, centred on the field's
   first 36px line.
 - The report's best pick shows three figures at 24px with 12px captions on one line: the score

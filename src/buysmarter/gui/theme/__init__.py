@@ -203,9 +203,14 @@ QCheckBox::indicator:disabled {{ background: {p["window"]}; border-color: {p["bo
 QCheckBox::indicator:checked:disabled {{ background: {p["disabled"]}; border-color: {p["disabled"]}; }}
 QCheckBox:focus {{ color: {p["accent"]}; }}
 
-QTableView {{ background: {p["surface"]}; alternate-background-color: {p["window"]}; border: 1px solid {p["border"]}; border-radius: {r}px; selection-background-color: {p["accent_soft"]}; selection-color: {p["text"]}; outline: 0; }}
-QTableView::item {{ padding: {s["sm"]}px {s["md"]}px; border-bottom: 1px solid {p["border"]}; }}
-QTableView::item:hover {{ background: {p["sidebar"]}; }}
+QTableView, QTreeView {{ background: {p["surface"]}; alternate-background-color: {p["window"]}; border: 1px solid {p["border"]}; border-radius: {r}px; selection-background-color: {p["accent_soft"]}; selection-color: {p["text"]}; outline: 0; }}
+QTableView::item, QTreeView::item {{ padding: {s["sm"]}px {s["md"]}px; border-bottom: 1px solid {p["border"]}; }}
+QTableView::item:hover, QTreeView::item:hover {{ background: {p["sidebar"]}; }}
+/* The row's rule goes on under the arrows; Fusion's own arrows are black in both themes. */
+QTreeView::branch {{ background: {p["surface"]}; border-bottom: 1px solid {p["border"]}; }}
+QTreeView::item:selected, QTreeView::branch:selected {{ background: {p["accent_soft"]}; color: {p["text"]}; }}
+QTreeView::branch:has-children:closed {{ image: url("{(_ASSETS / "arrow-right.svg").as_posix()}"); }}
+QTreeView::branch:has-children:open {{ image: url("{(_ASSETS / "arrow-down.svg").as_posix()}"); }}
 QHeaderView::section {{ background: {p["sidebar"]}; color: {p["text_muted"]}; border: none; border-bottom: 1px solid {p["border"]}; padding: {s["sm"]}px {s["md"]}px {s["sm"]}px {s["md"] + _CELL_TEXT_INSET_PX}px; font-size: {t["caption"]}px; font-weight: 600; }}
 QTableCornerButton::section {{ background: {p["sidebar"]}; border: none; }}
 /* Fusion draws the descending ("down-arrow") indicator as ▲; people read ▲ as ascending. */
@@ -313,6 +318,13 @@ class Prose(QLabel):
         # QLabel measures at the width it is offered, even past its maximum, and the layout
         # then makes room for fewer lines than the capped label wraps to.
         return super().heightForWidth(min(width, self.maximumWidth()))
+
+
+def caption(text: str = "") -> QLabel:
+    """A small muted line that wraps: a field's label, a hint under a row."""
+    label = QLabel(text, wordWrap=True)
+    set_state(label, "role", "caption")
+    return label
 
 
 def card_body[L: QLayout](layout: L) -> L:

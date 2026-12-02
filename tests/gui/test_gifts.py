@@ -12,6 +12,7 @@ from buysmarter.db.base import async_session
 from buysmarter.db.models import Card
 from buysmarter.gui import app as gui_app
 from buysmarter.gui.screens import gifts as gifts_screen
+from buysmarter.gui.screens.gift_panels import how
 from buysmarter.gui.screens.gifts import GiftsScreen
 from buysmarter.services import catalog_walk as walk
 from buysmarter.services import showcase
@@ -19,6 +20,8 @@ from tests.fakes import FakeKaspiCatalog
 from tests.gui.conftest import WAIT_MS
 
 PAGE = 6  # a small page: the fifteen walked cards make three
+NO_CARDS = how(gifts_cli.NO_CARDS)  # the CLI's line, then where the screen collects them
+CAMPING_TITLE = "Туризм и отдых на природе"
 
 
 class _Photos:
@@ -94,7 +97,7 @@ def test_the_window_has_a_gifts_screen(qtbot, runner):
 def test_without_cards_the_screen_says_how_to_collect_them(qtbot, runner, photos):
     screen = _screen(qtbot, runner)
 
-    assert screen.status.text() == gifts_cli.NO_CARDS
+    assert screen.status.text() == NO_CARDS
     assert not screen.grid.isVisibleTo(screen) and not screen.next_button.isVisibleTo(screen)
 
 
@@ -164,7 +167,7 @@ def test_among_unmarked_cards_a_turned_page_brings_the_next_ones_and_the_last_en
     assert screen.next_button.isEnabled()  # the last page still has cards to see
 
     screen.next_button.click()
-    qtbot.waitUntil(lambda: screen.status.text() == gifts_cli.NO_CARDS, timeout=WAIT_MS)
+    qtbot.waitUntil(lambda: screen.status.text() == NO_CARDS, timeout=WAIT_MS)
     assert _marks([card.id for card in walked]) == [0] * 15
 
 
@@ -197,7 +200,7 @@ def test_the_filters_narrow_the_page_by_price_gift_mark_and_section(qtbot, runne
     screen.cap.setValue(0)
     screen.section.setText("товары для рыбалки")
     screen.section.editingFinished.emit()
-    qtbot.waitUntil(lambda: screen.status.text() == gifts_cli.NO_CARDS, timeout=WAIT_MS)
+    qtbot.waitUntil(lambda: screen.status.text() == NO_CARDS, timeout=WAIT_MS)
 
     screen.section.setText("нет такого раздела")
     screen.section.editingFinished.emit()
@@ -207,7 +210,7 @@ def test_the_filters_narrow_the_page_by_price_gift_mark_and_section(qtbot, runne
     assert "несколько разделов" in screen.status.text()
     screen.section.setText("товары для рыбалки")  # the shown section again: the line goes
     screen.section.editingFinished.emit()
-    assert screen.status.text() == gifts_cli.NO_CARDS
+    assert screen.status.text() == NO_CARDS
 
 
 def test_enter_opens_the_current_card_at_kaspi(qtbot, runner, walked, photos):
@@ -242,3 +245,37 @@ def test_only_the_newest_of_two_loads_fills_the_screen(qtbot, runner, walked, ph
     cheap = sum(card.price <= 2_000 for card in walked)
     qtbot.waitUntil(lambda: not runner.busy(), timeout=WAIT_MS)
     assert filled == [cheap]
+
+
+def test_a_walk_started_on_the_screen_fills_the_showcase_and_holds_the_shortlist_back(
+    qtbot, runner, monkeypatch
+):
+    class Kaspi(FakeKaspiCatalog):
+        async def get(self, url: str) -> httpx.Response:  # no photo: the tiles stay without one
+            return httpx.Response(404)
+
+    fake = Kaspi(full_pages=1)
+
+    @asynccontextmanager
+    async def client():
+        yield fake
+
+    monkeypatch.setattr(walk, "kaspi_client", client)
+    asyncio.run(walk.load_sections(fake))
+    screen = _screen(qtbot, runner)
+    assert screen.status.text() == NO_CARDS
+    find = Qt.MatchFlag.MatchExactly | Qt.MatchFlag.MatchRecursive
+    qtbot.waitUntil(lambda: bool(screen.walk.tree.findItems(CAMPING_TITLE, find)), timeout=WAIT_MS)
+    assert any(CAMPING_TITLE in path for path in screen._paths.stringList())
+    free: list[bool] = []  # the shortlist panel, as the walk begins and as it ends
+    screen.walk.busy.connect(lambda _: free.append(screen.shortlist.isEnabled()))
+
+    screen.walk.tree.setCurrentItem(screen.walk.tree.findItems(CAMPING_TITLE, find)[0])
+    screen.walk.tree.setFocus()
+    screen.walk.one_button.click()
+
+    qtbot.waitUntil(lambda: screen.summary.text() == "Карточки 1–15 из 15.", timeout=WAIT_MS)
+    assert free == [False, True]
+    assert len(screen.grid.tiles) == 15 and screen.status.text() == ""
+    # The keys stay in the tree: on the grid a 3 would mark a card the user is not looking at.
+    assert screen.focusWidget() is screen.walk.tree

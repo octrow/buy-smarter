@@ -105,6 +105,16 @@ class WalkResult(BaseModel):
     stopped_at: str | None = None
     error: str | None = None
 
+    @property
+    def unrated(self) -> int:
+        """The walked sections' cards left without gift appeal."""
+        return sum(w.unrated for w in self.walked)
+
+    @property
+    def idle(self) -> bool:
+        """No section was walked, skipped as fresh or refused: priority left out all it had."""
+        return not (self.walked or self.fresh or self.stopped_at)
+
 
 async def read_answer(request: Awaitable[Any]) -> Any:
     """The decoded answer; a 200 that is not JSON (an anti-bot or redirect page) stops the walk."""
@@ -156,6 +166,11 @@ def effective_priority(section: CatalogSection, by_code: dict[str, CatalogSectio
             return node.user_priority
         node = by_code.get(node.parent_code) if node.parent_code else None
     return section.auto_priority
+
+
+def is_fresh(section: CatalogSection) -> bool:
+    """Walked within ``FRESH_FOR``: a walk does not ask the section again."""
+    return section.collected_at is not None and utcnow() - section.collected_at < FRESH_FOR
 
 
 def walk_plan(
@@ -289,6 +304,7 @@ async def collect(
     cap: int = PRICE_CAP,
     threshold: int = DESCENT_THRESHOLD,
     min_priority: int = 1,
+    on_plan: Callable[[int], None] | None = None,
     on_section: Callable[[SectionWalk], None] | None = None,
 ) -> WalkResult:
     """Walk the plan (or only ``section``), the highest priority first, and store the cards.
@@ -297,17 +313,21 @@ async def collect(
     fails the walk stops there: what is stored stays, and the next walk goes on from that section.
     Jev gives each walked section's cards their gift appeal; once it leaves a card without one
     it is not asked again in this walk (a Jev that is away would cost a timeout per section).
+    ``min_priority`` narrows the plan only: a named ``section`` is walked unless it stands at 0.
+    ``on_plan`` hears once how many sections the walk will ask, ``on_section`` each walked one.
     """
     sections = await load_sections(client, cap=cap)
     by_code = {s.code: s for s in sections}
     plan = [by_code[section.code]] if section is not None else walk_plan(sections, threshold)
+    lowest = 1 if section is not None else min_priority
+    plan = [s for s in plan if effective_priority(s, by_code) >= lowest]
+    if on_plan is not None:
+        on_plan(sum(not is_fresh(s) for s in plan))
     result = WalkResult()
     jev_answers = True
     for planned in plan:
         priority = effective_priority(planned, by_code)
-        if priority < min_priority:
-            continue
-        if planned.collected_at is not None and utcnow() - planned.collected_at < FRESH_FOR:
+        if is_fresh(planned):
             result.fresh += 1
             continue
         try:
