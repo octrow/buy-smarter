@@ -70,3 +70,24 @@ def test_a_higher_score_gives_a_higher_priority_and_never_zero() -> None:
     assert [gift_appeal.priority_of(score) for score in (0.0, middle, high, 3.0)] == [1, 2, 3, 3]
     assert gift_appeal.priority_of(high - 0.001) == 2
     assert gift_appeal.priority_of(middle - 0.001) == 1
+
+
+async def test_the_gift_taste_goes_with_every_question_and_is_left_out_when_empty(
+    monkeypatch,
+) -> None:
+    asked: list[tuple[dict, dict]] = []
+
+    async def system_one(state, questions):
+        asked.append((state, questions))
+        return {key: {"noul": 0.5} for key in questions}
+
+    monkeypatch.setattr(gift_appeal, "system_one", system_one)
+
+    await gift_appeal.card_scores(["Ночник", "Букет роз"], "  Не дарю: цветы  ")
+    await gift_appeal.card_scores(["Ночник"], " ")
+
+    (tasted, tasted_questions), (plain, plain_questions) = asked
+    assert tasted == {"cards": ["Ночник", "Букет роз"], "taste": "Не дарю: цветы"}
+    assert all("`taste`" in q["instructions"] for q in tasted_questions.values())
+    assert plain == {"cards": ["Ночник"]}
+    assert "`taste`" not in plain_questions["q0"]["instructions"]

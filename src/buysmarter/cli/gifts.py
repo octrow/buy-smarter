@@ -18,6 +18,8 @@ from buysmarter.db import repo
 from buysmarter.db.base import async_session
 from buysmarter.db.models import CatalogSection
 from buysmarter.i18n import kzt
+from buysmarter.memory import prefs
+from buysmarter.memory.prefs import GIFT_TASTE
 from buysmarter.services import catalog_walk as walk
 from buysmarter.services import showcase
 
@@ -48,6 +50,9 @@ RATED = "Jev оценил разделов: {sections} из {asked_sections}, к
 BY_PRIORITY = "Разделов с автоматическим приоритетом: {counts}."
 JEV_DOWN = "Jev не ответил: приоритеты разделов и подарочность карточек остались прежними."
 NO_TREE = "Дерево разделов ещё не прочитано."
+NO_TASTE = "Вкус не задан: Jev судит о подарках «для большинства»."
+TASTE_CLEARED = "Вкус стёрт."
+TASTE_SAVED = "Вкус сохранён."
 AUTO = "auto"
 CARD_HEADERS = ("№", "Карточка", "Цена", "Раздел", "Подарочность", "Балл", "Доставка", "Цена от")
 NO_VALUE = "—"
@@ -312,13 +317,26 @@ def collect(
 type JevAnswers = tuple[walk.JevRun, walk.JevRun, list[CatalogSection]]
 
 
-async def rate_again() -> JevAnswers:
-    """Ask Jev about every section and every unrated card: (sections, cards, the tree after)."""
+async def rate_again(*, rated_too: bool = False) -> JevAnswers:
+    """Ask Jev about every section and every unrated card (``rated_too``: every card):
+    (sections, cards, the tree after)."""
     sections = await walk.rate_sections()
     # Jev answered for no section: it is away, the cards would only wait for its timeout.
     away = sections.asked and not sections.answered
-    cards = walk.JevRun() if away else await walk.rate_cards()
+    cards = walk.JevRun() if away else await walk.rate_cards(rated_too=rated_too)
     return sections, cards, await stored_sections()
+
+
+async def stored_taste() -> str:
+    """The user's gift taste, ``""`` when none is set."""
+    return await prefs.get(GIFT_TASTE) or ""
+
+
+async def save_taste(text: str) -> JevAnswers:
+    """Save the gift taste (``""`` clears it) and ask Jev again about every section and every
+    card under it: the old answers were given for another taste."""
+    await prefs.set(GIFT_TASTE, text.strip())
+    return await rate_again(rated_too=True)
 
 
 def rated_lines(sections: walk.JevRun, cards: walk.JevRun, rows: list[CatalogSection]) -> list[str]:
@@ -339,7 +357,32 @@ def rated_lines(sections: walk.JevRun, cards: walk.JevRun, rows: list[CatalogSec
 @gifts_app.command()
 def rate() -> None:
     """Ask Jev again: the automatic priority of every section, gift appeal of the unrated cards."""
-    sections, cards, rows = asyncio.run(rate_again())
+    _say_rated(asyncio.run(rate_again()))
+
+
+@gifts_app.command()
+def taste(
+    text: Annotated[
+        str | None,
+        typer.Argument(
+            help='What you like to give and what not, e.g. "Нравится: ночники. Не дарю: цветы".'
+        ),
+    ] = None,
+    clear: Annotated[bool, typer.Option("--clear", help="Forget the taste.")] = False,
+) -> None:
+    """Show the gift taste, or save a new one and let Jev score every section and card again."""
+    if text is None and not clear:
+        console.print(escape(asyncio.run(stored_taste()) or NO_TASTE), soft_wrap=True)
+        return
+    answers = asyncio.run(save_taste("" if clear else text or ""))
+    console.print(TASTE_CLEARED if clear else TASTE_SAVED)
+    if answers[2]:  # no tree yet: nothing to score, the taste waits for the first walk
+        _say_rated(answers)
+
+
+def _say_rated(answers: JevAnswers) -> None:
+    """What Jev answered; exit 1 with no tree or no answer at all."""
+    sections, cards, rows = answers
     if not rows:
         _warn(_how(NO_TREE))
         raise typer.Exit(1)

@@ -4,7 +4,9 @@ Two questions through ``llm/jev.py``, each asked in batches over a list in the s
 goods of a catalog section are to be given (a Score over four levels; the automatic section
 priority comes from it), and whether a card, named by its title, looks like a gift (a Noul; the
 card's gift appeal is the answer itself). Both are fail-open: without Jev there is no score, the
-section keeps its priority and the card stays in the popular order.
+section keeps its priority and the card stays in the popular order. The user's gift taste (what
+they like to give and what not), when set, goes with both questions: Jev judges for them, not for
+most people.
 Terms (Section priority, Gift appeal): CONTEXT.md.
 """
 
@@ -25,6 +27,10 @@ _Request = tuple[dict[str, Any], dict[str, dict[str, Any]]]
 BATCH = 50  # questions in one Jev request
 PATH_SEPARATOR = " → "
 _TOP = "the top of the catalog"  # what a top section is found inside
+_FOR_TASTE = (
+    " Judge it for the person who picks the gifts: what they like to give and what they do not "
+    "want to give is in `taste`."
+)
 
 # What a section's Score means, level 0 to 3. A Score, not a Noul: on Kaspi's 1 791 sections
 # (2026-12-02) a Noul over the whole chain of titles followed the top section ("Стерилизаторы
@@ -61,13 +67,25 @@ def priority_of(score: float) -> int:
     return 2 if score >= PRIORITY_2_FROM else 1
 
 
-async def section_scores(paths: list[list[str]]) -> list[float | None]:
+async def section_scores(paths: list[list[str]], taste: str = "") -> list[float | None]:
     """How fit to be given the goods of each section are, 0 to 3 (the level of
     ``_SECTION_LEVELS``); a section is given as its chain of titles, the top section first."""
     items = [
         {"section": path[-1], "inside": PATH_SEPARATOR.join(path[:-1]) or _TOP} for path in paths
     ]
-    return await _scores(items, _section_request)
+    return await _scores(items, _section_request, taste)
+
+
+def _with_taste(request: Callable[[list[Any]], _Request], taste: str, batch: list[Any]) -> _Request:
+    """The request with the user's gift taste in the state and in every question; as is without."""
+    state, questions = request(batch)
+    if not taste.strip():
+        return state, questions
+    tasted = {
+        key: {**asked, "instructions": asked["instructions"] + _FOR_TASTE}
+        for key, asked in questions.items()
+    }
+    return {**state, "taste": taste.strip()}, tasted
 
 
 def _section_request(batch: list[Any]) -> _Request:
@@ -84,9 +102,9 @@ def _section_request(batch: list[Any]) -> _Request:
     return {"sections": batch}, questions
 
 
-async def card_scores(titles: list[str]) -> list[float | None]:
+async def card_scores(titles: list[str], taste: str = "") -> list[float | None]:
     """Gift appeal per card title: P(the product would make a gift)."""
-    return await _scores(titles, _card_request)
+    return await _scores(titles, _card_request, taste)
 
 
 def _card_request(batch: list[Any]) -> _Request:
@@ -102,13 +120,15 @@ def _card_request(batch: list[Any]) -> _Request:
     return {"cards": batch}, questions
 
 
-async def _scores(items: list[Any], request: Callable[[list[Any]], _Request]) -> list[float | None]:
+async def _scores(
+    items: list[Any], request: Callable[[list[Any]], _Request], taste: str
+) -> list[float | None]:
     """One question per item, ``BATCH`` items a request. After a failure the rest get ``None``
     and Jev is not asked again: a Jev that is away would cost a timeout per batch."""
     scores: list[float | None] = []
     for start in range(0, len(items), BATCH):
         try:
-            scores += await _ask(*request(items[start : start + BATCH]))
+            scores += await _ask(*_with_taste(request, taste, items[start : start + BATCH]))
         except (LlmError, LlmConfigError, KeyError, TypeError, ValueError) as exc:
             left = len(items) - start
             logger.warning(

@@ -24,6 +24,8 @@ from buysmarter.db import repo
 from buysmarter.db.base import async_session, utcnow
 from buysmarter.db.models import CatalogSection
 from buysmarter.llm import gift_appeal
+from buysmarter.memory import prefs
+from buysmarter.memory.prefs import GIFT_TASTE
 from buysmarter.services.recommend import resolve_city
 
 logger = logging.getLogger(__name__)
@@ -271,7 +273,8 @@ async def rate_sections() -> JevRun:
         sections = await repo.list_sections(session, SOURCE)
     by_code = {s.code: s for s in sections}
     asked = [s for s in sections if not _skipped_by_default(s, by_code)]
-    scores = await gift_appeal.section_scores([s.path for s in asked])
+    taste = await prefs.get(GIFT_TASTE) or ""
+    scores = await gift_appeal.section_scores([s.path for s in asked], taste)
     priorities = {
         section.id: gift_appeal.priority_of(score)
         for section, score in zip(asked, scores, strict=True)
@@ -282,11 +285,13 @@ async def rate_sections() -> JevRun:
     return JevRun(asked=len(asked), answered=len(priorities))
 
 
-async def rate_cards(section_id: int | None = None) -> JevRun:
-    """Ask Jev for the gift appeal of the cards that have none, of one section or of all."""
+async def rate_cards(section_id: int | None = None, *, rated_too: bool = False) -> JevRun:
+    """Ask Jev for the gift appeal of the cards that have none (``rated_too``: of every card, as
+    after a new gift taste), of one section or of all. The user's gift marks are not touched."""
     async with async_session() as session:
-        cards = await repo.cards_without_appeal(session, section_id)
-    scores = await gift_appeal.card_scores([title for _, title in cards])
+        cards = await repo.cards_without_appeal(session, section_id, rated_too=rated_too)
+    taste = await prefs.get(GIFT_TASTE) or ""
+    scores = await gift_appeal.card_scores([title for _, title in cards], taste)
     appeal = {
         card_id: score
         for (card_id, _), score in zip(cards, scores, strict=True)

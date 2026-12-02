@@ -261,6 +261,20 @@ def test_rate_asks_jev_again_and_says_when_it_is_away(qtbot, runner, cards, monk
     assert _row(panel, CAMPING_TITLE).text(PRIORITY) == "3"
 
 
+def test_saving_the_taste_scores_every_card_again_and_the_field_shows_it_later(
+    qtbot, runner, cards, monkeypatch
+):
+    monkeypatch.setattr(gift_appeal, "system_one", jev_scores(lambda item: 0.4))
+    panel = _walk_panel(qtbot, runner)
+    panel.taste.setPlainText("Не дарю: цветы")
+
+    _click(qtbot, panel, panel.taste_button)
+
+    assert "карточек: 15 из 15" in panel.status.text()  # the rated cards too
+    assert asyncio.run(gifts_cli.stored_taste()) == "Не дарю: цветы"
+    assert _walk_panel(qtbot, runner).taste.toPlainText() == "Не дарю: цветы"
+
+
 def _shortlist_panel(qtbot, runner, folder: str = "") -> ShortlistPanel:
     panel = ShortlistPanel(runner, pick=lambda _parent: folder)
     qtbot.addWidget(panel)

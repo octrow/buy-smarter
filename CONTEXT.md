@@ -105,8 +105,12 @@ A product as a marketplace lists it in a catalog section: title, price, photos, 
 _Avoid_: offer (one seller's price for a product in a ranked answer), item
 
 **Gift appeal**:
-The assistant's own estimate of how much a card looks like a gift. It only orders the showcase; it never hides a card.
+The assistant's own estimate of how much a card looks like a gift, for the user's **Gift taste** when one is set. It only orders the showcase; it never hides a card.
 _Avoid_: score (that is the ranking score out of 100), relevance
+
+**Gift taste**:
+The user's own words on what they like to give and what not. Jev reads it with every section and card question.
+_Avoid_: preferences (those are the search settings), profile
 
 **Gift mark**:
 The user's own mark on a card, 0 to 3, the same scale the user gives to gift ideas.

@@ -104,6 +104,28 @@ def test_rate_asks_jev_about_sections_and_unrated_cards(kaspi, monkeypatch) -> N
     assert "3 сверху" not in _run("sections") and "│ 3 " in _run("sections")
 
 
+def test_taste_is_saved_shown_and_scores_every_card_again(kaspi, monkeypatch) -> None:
+    assert "не задан" in _run("taste")
+    assert "Вкус сохранён." in _run("taste", "Не дарю: цветы")  # no tree yet: nothing to score
+    monkeypatch.setattr(gift_appeal, "system_one", jev_scores(lambda item: 0.9))
+    _run("collect", CAMPING)
+    tastes: list[str] = []
+    asked = jev_scores(lambda item: 0.2)
+
+    async def remembering(state, questions):
+        tastes.append(state.get("taste", ""))
+        return await asked(state, questions)
+
+    monkeypatch.setattr(gift_appeal, "system_one", remembering)
+
+    out = _run("taste", "Нравится: ночники")
+
+    assert "карточек: 15 из 15" in out  # the rated cards too
+    assert set(tastes) == {"Нравится: ночники"}
+    assert "Нравится: ночники" in _run("taste")
+    assert "Вкус стёрт." in _run("taste", "--clear") and "не задан" in _run("taste")
+
+
 def test_rate_without_a_stored_tree_says_to_read_it_first(kaspi) -> None:
     assert "Сначала: buysmarter gifts sections" in _run("rate", code=1)
 

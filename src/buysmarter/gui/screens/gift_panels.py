@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QTreeWidget,
@@ -56,6 +57,14 @@ FROM_PRIORITY = {1: "Приоритет 1 и выше", 2: "Приоритет 2
 COLLECTING = "Обхожу разделы каталога…"
 READING = "Читаю дерево разделов у Kaspi, около минуты…"
 RATING = "Спрашиваю Jev о разделах и карточках…"
+TASTE_TITLE = "Вкус"
+TASTE_HINT = (
+    "Что вы любите дарить и что нет. Jev оценивает разделы и карточки с поправкой на это; "
+    "после сохранения — все заново, около пары минут. Баллы не меняются."
+)
+TASTE_PLACEHOLDER = "Нравится: ночники, пледы, таймеры… Не дарю: цветы, сувениры…"
+TASTE_SAVE = "Сохранить и оценить заново"
+TASTE_LINES = 4  # rows of the taste field on show
 TREE_READ = "Дерево разделов прочитано: разделов {sections}."
 DONE_OF = "{done} из {total}"
 STOPPED = "Остановлено."
@@ -398,6 +407,7 @@ class WalkPanel(_Work):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(PAGE_GAP)
         layout.addWidget(self._build_walk())
+        layout.addWidget(self._build_taste())
         layout.addWidget(self._build_sections())
         self.show_sections([])
 
@@ -412,6 +422,23 @@ class WalkPanel(_Work):
         inside.addWidget(self.status)
         inside.addWidget(self.trouble)
         inside.addWidget(self.plan)
+        return box
+
+    def _build_taste(self) -> QGroupBox:
+        """The gift taste (`gifts taste`): a field and the button that saves it and asks Jev."""
+        self.taste = QPlainTextEdit()
+        self.taste.setAccessibleName(TASTE_TITLE)
+        self.taste.setPlaceholderText(TASTE_PLACEHOLDER)
+        self.taste.setTabChangesFocus(True)
+        lines = self.taste.fontMetrics().lineSpacing() * TASTE_LINES
+        self.taste.setFixedHeight(lines + 2 * (self.taste.frameWidth() + SPACE["sm"]))
+        self.taste_button = QPushButton(TASTE_SAVE)
+        self.taste_button.clicked.connect(self._save_taste)
+        box = QGroupBox(TASTE_TITLE)
+        inside = card_body(QVBoxLayout(box))
+        inside.addWidget(caption(TASTE_HINT))
+        inside.addWidget(self.taste)
+        inside.addLayout(_row(self.taste_button))
         return box
 
     def _build_walk_controls(self) -> None:
@@ -487,6 +514,11 @@ class WalkPanel(_Work):
         job.finished.connect(self.show_sections)
         # Only the trouble line: the line of the job that just ended stays.
         job.failed.connect(lambda text: self.trouble.say(text, "failed"))
+        self._runner.submit(cli.stored_taste()).finished.connect(self._show_taste)
+
+    def _show_taste(self, text: str) -> None:
+        if not self.taste.document().isModified():  # what the user is typing stays
+            self.taste.setPlainText(text)
 
     def show_sections(self, sections: Sections) -> None:
         self._sections = {s.code: s for s in sections}
@@ -516,6 +548,7 @@ class WalkPanel(_Work):
         self.read_button.setEnabled(idle)
         self.read_button.setText(REREAD_TEXT if self._sections else READ_TEXT)
         self.rate_button.setEnabled(idle and bool(self._sections))
+        self.taste_button.setEnabled(idle)
         for widget in (self.progress, self.progress_count, self.cancel_button):
             widget.setVisible(not idle)
         self.priority.setEnabled(picked is not None)
@@ -582,6 +615,16 @@ class WalkPanel(_Work):
 
     def _rate(self) -> None:
         self._start(_Task(cli.rate_again(), RATING, self._rated))
+
+    def _save_taste(self) -> None:
+        self.taste.document().setModified(False)
+        self._start(_Task(cli.save_taste(self.taste.toPlainText()), RATING, self._taste_rated))
+
+    def _taste_rated(self, answers: cli.JevAnswers) -> None:
+        if answers[2]:
+            self._rated(answers)
+        else:  # no tree yet: nothing to score
+            self._say(cli.TASTE_SAVED)
 
     def _rated(self, answers: cli.JevAnswers) -> None:
         sections, cards, _rows = answers

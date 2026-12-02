@@ -443,15 +443,14 @@ async def set_auto_priorities(session: AsyncSession, priorities: dict[int, int])
 
 
 async def cards_without_appeal(
-    session: AsyncSession, section_id: int | None = None
+    session: AsyncSession, section_id: int | None = None, *, rated_too: bool = False
 ) -> list[tuple[int, str]]:
-    """``(card id, product title)`` of the cards with no gift appeal yet, of one section or all."""
-    stmt = (
-        select(Card.id, Product.title)
-        .join(Product, Product.id == Card.product_id)
-        .where(Card.gift_appeal.is_(None))
-        .order_by(Card.id)
-    )
+    """``(card id, product title)`` of the cards with no gift appeal yet (``rated_too``: every
+    card), of one section or all."""
+    stmt = select(Card.id, Product.title).join(Product, Product.id == Card.product_id)
+    if not rated_too:
+        stmt = stmt.where(Card.gift_appeal.is_(None))
+    stmt = stmt.order_by(Card.id)
     if section_id is not None:
         stmt = stmt.where(Card.section_id == section_id)
     return [(row[0], row[1]) for row in (await session.execute(stmt)).all()]

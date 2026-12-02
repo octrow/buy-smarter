@@ -175,8 +175,8 @@ def jev_scores(
     ``score``); ``calls`` collects the list of every request.
     """
 
-    async def system_one(state: dict[str, list[Any]], questions: dict[str, Any]) -> dict[str, Any]:
-        (items,) = state.values()
+    async def system_one(state: dict[str, Any], questions: dict[str, Any]) -> dict[str, Any]:
+        (items,) = [value for value in state.values() if isinstance(value, list)]
         if calls is not None:
             calls.append(items)
         assert list(questions) == [f"q{i}" for i in range(len(items))]

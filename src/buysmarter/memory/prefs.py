@@ -31,6 +31,7 @@ EXCLUDED_BRANDS = "excluded_brands"
 # The user's own costs for the landed cost of a foreign offer (``ranking.landed_cost.Tariffs``).
 BANK_MARGIN = "bank_margin"  # the bank's mark-up over the National Bank rate, in percent
 CARGO_RATE = "cargo_usd_per_kg"  # the user's cargo, USD per kg
+GIFT_TASTE = "gift_taste"  # free text: what the user likes to give and what not (gift showcase)
 # The user's body measurements (CONTEXT.md "Body measurements"): only the terminal and the app
 # read them, to fill seller questions; never the core, a report file, MCP or the HTTP API.
 HEIGHT = "height_cm"
