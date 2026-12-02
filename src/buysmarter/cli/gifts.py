@@ -63,6 +63,11 @@ NO_VALUE = "—"
 PAGE_SIZE = 30  # cards on one page of `gifts list`
 SHOWN = "Показано {shown} из {total}."
 NEXT_PAGE = " Дальше: --page {page}."
+SAME_AGAIN = " Дальше: та же команда."
+SEEN = (
+    "Просмотрено: карточкам этой страницы без балла поставлен 0 ({cards}). "
+    "Поднять: buysmarter gifts mark <номера> <1-3>."
+)
 NO_CARDS = "Карточек под эти условия нет. Собрать: buysmarter gifts collect."
 MARK_OR_UNMARKED = "Либо --mark, либо --unmarked: карточка без балла не проходит ни под один балл."
 BAD_CARDS = "Номера карточек — числа через запятую, как в первой колонке buysmarter gifts list."
@@ -360,7 +365,8 @@ def _warn(text: str, style: str = "yellow") -> None:
     console.print(f"[{style}]{escape(text)}[/{style}]", soft_wrap=True)
 
 
-async def _stored_sections() -> list[CatalogSection]:
+async def stored_sections() -> list[CatalogSection]:
+    """The tree as the store holds it: no request to Kaspi."""
     async with async_session() as session:
         return await repo.list_sections(session, walk.SOURCE)
 
@@ -385,6 +391,12 @@ def list_cards(
     ] = False,
     limit: Annotated[int, typer.Option("--limit", min=1, help="Cards on a page.")] = PAGE_SIZE,
     page: Annotated[int, typer.Option("--page", min=1, help="Which page to show.")] = 1,
+    seen: Annotated[
+        bool,
+        typer.Option(
+            "--seen", help="The page is seen: its cards without a mark get 0, as a turned page."
+        ),
+    ] = False,
 ) -> None:
     """Show the showcase: the collected cards, the highest gift appeal first."""
     if unmarked and mark is not None:
@@ -392,7 +404,7 @@ def list_cards(
         raise typer.Exit(1)
     only = None
     if section:
-        stored = asyncio.run(_stored_sections())
+        stored = asyncio.run(stored_sections())
         if not stored:
             _warn(NO_TREE)
             raise typer.Exit(1)
@@ -417,8 +429,12 @@ def list_cards(
     console.print(table)
     text = SHOWN.format(shown=len(cards), total=total)
     if page * limit < total:
-        text += NEXT_PAGE.format(page=page + 1)
+        # The cards a seen page gave 0 leave `--unmarked`: the next ones come to this page.
+        text += SAME_AGAIN if seen and unmarked else NEXT_PAGE.format(page=page + 1)
     console.print(escape(text), soft_wrap=True)
+    if seen:
+        zeroed = asyncio.run(showcase.mark_seen([card.id for card in cards]))
+        console.print(escape(SEEN.format(cards=zeroed)), soft_wrap=True)
 
 
 @gifts_app.command()

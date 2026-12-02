@@ -564,6 +564,14 @@ async def set_gift_marks(session: AsyncSession, card_ids: Collection[int], mark:
     await session.commit()
 
 
+async def mark_unmarked_cards(session: AsyncSession, card_ids: Collection[int], mark: int) -> int:
+    """Write ``mark`` on those of the cards that have no gift mark; returns how many had none."""
+    stmt = update(Card).where(Card.id.in_(card_ids), Card.gift_mark.is_(None))
+    result = await session.execute(stmt.values(gift_mark=mark))
+    await session.commit()
+    return int(result.rowcount)  # type: ignore[attr-defined]
+
+
 async def save_card_check(
     session: AsyncSession,
     card_id: int,

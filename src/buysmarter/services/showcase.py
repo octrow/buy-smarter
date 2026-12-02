@@ -8,15 +8,18 @@ Terms (Showcase, Card, Gift appeal, Gift mark, Shortlist): CONTEXT.md.
 import csv
 import io
 import logging
+import os
 import re
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 from market_sources.base import RawOffer
 from market_sources.kaspi.client import KaspiClient
 from market_sources.kaspi.parse import parse_offers
+from platformdirs import user_data_dir
 from pydantic import BaseModel, Field
 
 from buysmarter.db import repo
@@ -28,7 +31,9 @@ from buysmarter.services import catalog_walk as walk
 logger = logging.getLogger(__name__)
 
 SHORTLIST_MARK = 1  # the lowest gift mark of the shortlist
+SEEN_MARK = 0  # what a card gets when the user turns its page without marking it
 MARKS = (0, 1, 2, 3)
+PHOTO_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")  # the first is taken for any other
 DATE_FORMAT = "%Y-%m-%d"
 OUT_OF_STOCK = "нет в продаже"
 UNKNOWN = "—"
@@ -182,6 +187,77 @@ async def mark_cards(card_ids: Collection[int], mark: int) -> list[ShowcaseCard]
             raise UnknownCards(unknown)
         await repo.set_gift_marks(session, card_ids, mark)
     return [_shown(*row).model_copy(update={"gift_mark": mark}) for row in rows]
+
+
+async def mark_seen(card_ids: Collection[int]) -> int:
+    """A page the user turned: its cards without a gift mark get 0; returns how many did.
+
+    A mark the user gave stays, also one written while the page was being turned.
+    """
+    async with async_session() as session:
+        return await repo.mark_unmarked_cards(session, card_ids, SEEN_MARK)
+
+
+def photos_dir() -> Path:
+    """Where the cards' photos stay once shown (``$BUYSMARTER_GIFT_PHOTOS_DIR`` overrides)."""
+    override = os.environ.get("BUYSMARTER_GIFT_PHOTOS_DIR")
+    return Path(override) if override else Path(user_data_dir("buysmarter")) / "gift-photos"
+
+
+def photo_path(card: ShowcaseCard) -> Path | None:
+    """The file of the card's first photo, downloaded or not; ``None`` for a card without one."""
+    if not card.image_urls:
+        return None
+    # Both parts come from Kaspi's answer: nothing of them may leave the photo folder.
+    suffix = Path(urlsplit(card.image_urls[0]).path).suffix.lower()
+    name = re.sub(r"[^\w-]", "_", card.product_code)
+    return photos_dir() / (name + (suffix if suffix in PHOTO_SUFFIXES else PHOTO_SUFFIXES[0]))
+
+
+async def load_photos(
+    cards: Collection[ShowcaseCard], on_photo: Callable[[int, Path], None]
+) -> None:
+    """Name every card's photo file through ``on_photo(card id, file)``.
+
+    A photo not on disk yet is downloaded first, one at a time through the Kaspi client's paced
+    HTTP, and stays on disk: a card shown once keeps its picture when the product is gone. When
+    Kaspi refuses, the network fails or the answer is no picture, the rest stay without one until
+    the next show.
+    """
+    missing: list[tuple[ShowcaseCard, Path]] = []
+    for card in cards:
+        path = photo_path(card)
+        if path is None:
+            continue
+        if path.exists():
+            on_photo(card.id, path)
+        else:
+            missing.append((card, path))
+    if not missing:
+        return
+    try:
+        await _download_photos(missing, on_photo)
+    except walk.WALK_ERRORS as exc:
+        logger.warning("Photos stopped, %d were to download: %r", len(missing), exc)
+
+
+async def _download_photos(
+    missing: list[tuple[ShowcaseCard, Path]], on_photo: Callable[[int, Path], None]
+) -> None:
+    """Download each card's first photo into its file and name it; the first failure raises."""
+    async with walk.kaspi_client() as client:
+        for card, path in missing:
+            response = await client.http.get(card.image_urls[0])
+            # A 200 that is no picture (an anti-bot page, an empty body) kept as the photo would
+            # never be asked for again.
+            kind = response.headers.get("content-type", "")
+            if not response.content or not kind.startswith("image/"):
+                raise walk.UnexpectedAnswer(f"no picture for {card.product_code}: {kind!r}")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            part = path.with_name(path.name + ".part")  # a half-written file is never shown
+            part.write_bytes(response.content)
+            part.replace(path)
+            on_photo(card.id, path)
 
 
 async def refresh_shortlist(client: KaspiClient) -> ShortlistRefresh:

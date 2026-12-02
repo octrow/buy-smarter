@@ -149,6 +149,14 @@ QFrame#card QLabel, QFrame#card QCheckBox, QFrame#card QWidget#plain {{ backgrou
 QFrame#recent {{ background: {p["surface"]}; border: 1px solid {p["border"]}; border-radius: {r + 2}px; }}
 QFrame#recent:hover {{ border-color: {p["accent"]}; }}
 QFrame#recent QLabel {{ background: transparent; }}
+/* A showcase tile: the current one has a 2px accent border, the padding keeps its content in place. */
+QFrame#giftTile {{ background: {p["surface"]}; border: 1px solid {p["border"]}; border-radius: {r + 2}px; padding: 1px; }}
+QFrame#giftTile:hover {{ border-color: {p["border_strong"]}; }}
+QFrame#giftTile[current="true"] {{ border: 2px solid {p["accent"]}; padding: 0; }}
+QFrame#giftTile QLabel {{ background: transparent; }}
+QFrame#giftTile QLabel#giftPrice {{ font-size: {t["subhead"]}px; font-weight: 600; }}
+QFrame#giftTile QLabel#giftMark {{ background: {p["accent"]}; color: {p["on_accent"]}; border-radius: {s["md"]}px; font-weight: 600; }}
+QFrame#giftTile QLabel#giftMark[mark="0"] {{ background: {p["sidebar"]}; color: {p["text_muted"]}; }}
 QPushButton[flat="true"] {{ background: transparent; border: 1px solid transparent; color: {p["accent"]}; }}
 QPushButton[flat="true"]:hover {{ background: {p["accent_soft"]}; }}
 QPushButton#option, QGroupBox QPushButton#option {{ text-align: left; font-weight: 400; }}
@@ -174,7 +182,7 @@ QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled {{ color: {p["disabled
 QSpinBox {{ min-height: {_SPIN_TEXT_PX}px; }}
 QSpinBox[state="hint"], QSpinBox[state="hint"] QLineEdit {{ color: #{_PLACEHOLDER_ALPHA}{p["text"][1:]}; }}
 QSpinBox::up-button, QSpinBox::down-button {{ width: 0; border: none; }}
-QComboBox QAbstractItemView {{ background: {p["surface"]}; border: 1px solid {p["border"]}; selection-background-color: {p["accent_soft"]}; selection-color: {p["text"]}; outline: 0; }}
+QComboBox QAbstractItemView, QListView#completerPopup {{ background: {p["surface"]}; border: 1px solid {p["border"]}; selection-background-color: {p["accent_soft"]}; selection-color: {p["text"]}; outline: 0; }}
 
 QPushButton {{ background: {p["surface"]}; border: 1px solid {p["border_strong"]}; border-radius: {r}px; padding: {s["sm"]}px {s["lg"]}px; font-weight: 600; }}
 QPushButton:hover {{ background: {p["sidebar"]}; }}

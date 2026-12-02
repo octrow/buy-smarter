@@ -135,6 +135,8 @@ def test_run_names_the_desktop_entry_and_sets_the_app_icon(qapp, monkeypatch):
     monkeypatch.setattr(gui_app.prefs, "get_all", _no_prefs)
     shown = []  # keeps the window alive: freed mid-teardown with jobs pending, it crashes Qt
     monkeypatch.setattr(gui_app.MainWindow, "show", lambda self: shown.append(self))
+    # Or the update check fires 5 s later, in another test, on this test's stopped runner.
+    monkeypatch.setattr(gui_app.AboutScreen, "start_auto", lambda self: None)
     QTimer.singleShot(0, QApplication.quit)
     gui_app.run()
     # Wayland docks match the window to buysmarter.desktop (the .deb's menu entry) by this name.

@@ -179,3 +179,15 @@ def test_export_checks_the_prices_then_writes_the_shortlist_as_csv_and_markdown(
     assert kaspi.offer_calls == [FLASHLIGHT_ID]
     kaspi.fail_on = "offers"  # Kaspi is away: the stored shortlist is written all the same
     assert "Kaspi не ответил (HTTP 429)" in _run("export", "--out", str(tmp_path))
+
+
+def test_list_seen_gives_0_to_the_unmarked_cards_of_the_page_and_keeps_a_given_mark(kaspi) -> None:
+    _run("collect", "туризм и отдых на природе")
+    first = _run("list", "--limit", "1").split("│")[1].strip()
+    _run("mark", first, "2")
+
+    out = _run("list", "--unmarked", "--limit", "5", "--seen")
+
+    assert "поставлен 0 (5)" in out and "Дальше: та же команда" in out
+    assert "Показано 5 из 9" in _run("list", "--unmarked", "--limit", "5")  # the next ones
+    assert "Показано 1 из 1" in _run("list", "--mark", "1")  # the mark of 2 stayed

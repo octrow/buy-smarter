@@ -41,6 +41,7 @@ from buysmarter.gui.bridge import USER_ERROR, CoreRunner
 from buysmarter.gui.learning import CategoryLearning
 from buysmarter.gui.screens.about import AboutScreen
 from buysmarter.gui.screens.categories import CategoriesScreen
+from buysmarter.gui.screens.gifts import GiftsScreen
 from buysmarter.gui.screens.history import HistoryScreen
 from buysmarter.gui.screens.preferences import PreferencesScreen
 from buysmarter.gui.screens.report import ReportScreen
@@ -121,6 +122,7 @@ class MainWindow(QMainWindow):
         self.preferences = PreferencesScreen(runner)
         self.style_profile = StyleScreen(runner)
         self.history = HistoryScreen(runner)
+        self.gifts = GiftsScreen(runner)
         self.saved = SavedScreen()
         self.settings = SettingsScreen(runner)
         self.about = AboutScreen(runner)
@@ -144,6 +146,7 @@ class MainWindow(QMainWindow):
                 # nor the minimum height the wrapped health rows (each lost its second line).
                 if screen in (
                     self.search,
+                    self.gifts,
                     self.categories,
                     self.style_profile,
                     self.preferences,
@@ -179,6 +182,7 @@ class MainWindow(QMainWindow):
                     ("Отчёт", "mdi6.file-document-outline", self.report),
                     ("Прошлые поиски", "mdi6.history", self.saved),
                     ("История цен", "mdi6.chart-line", self.history),
+                    ("Подарки", "mdi6.gift-outline", self.gifts),
                 ),
             ),
             (

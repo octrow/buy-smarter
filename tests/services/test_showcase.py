@@ -2,7 +2,9 @@
 
 import csv
 import io
+from contextlib import asynccontextmanager
 from datetime import timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -231,3 +233,96 @@ async def test_a_title_that_begins_like_a_formula_stays_text_in_the_csv() -> Non
     table = showcase.shortlist_csv([card.model_copy(update={"title": "=HYPERLINK(1)"})])
 
     assert "\n'=HYPERLINK(1)," in table
+
+
+async def test_a_turned_page_gives_0_to_its_unmarked_cards_and_keeps_the_marks_given() -> None:
+    await _walked()
+    cards, _ = await showcase.list_cards()
+    page = [c.id for c in cards[:5]]
+    await showcase.mark_cards(page[:1], 3)
+
+    assert await showcase.mark_seen(page) == 4
+
+    assert [(await _card(i)).gift_mark for i in page] == [3, 0, 0, 0, 0]
+    assert (await _card(cards[5].id)).gift_mark is None  # the next page is not seen yet
+    assert await showcase.mark_seen(page) == 0
+
+
+class _Photos:
+    """Kaspi's paced HTTP for photos: ``asked`` is every link, ``fail_from`` the first refused."""
+
+    def __init__(self, fail_from: int | None = None) -> None:
+        self.asked: list[str] = []
+        self.fail_from = fail_from
+        self.body, self.kind = b"jpeg", "image/jpeg"
+        self.http = self
+
+    async def get(self, url: str) -> httpx.Response:
+        request = httpx.Request("GET", url)
+        if self.fail_from is not None and len(self.asked) >= self.fail_from:
+            raise httpx.HTTPStatusError("429", request=request, response=httpx.Response(429))
+        self.asked.append(url)
+        return httpx.Response(200, content=self.body, headers={"content-type": self.kind})
+
+
+def _photo_client(monkeypatch: pytest.MonkeyPatch, photos: _Photos) -> None:
+    @asynccontextmanager
+    async def client():
+        yield photos
+
+    monkeypatch.setattr(walk, "kaspi_client", client)
+
+
+async def test_a_photo_is_downloaded_at_the_first_show_and_read_from_disk_after(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _walked()
+    cards, _ = await showcase.list_cards(limit=3)
+    photos = _Photos()
+    _photo_client(monkeypatch, photos)
+    shown: dict[int, Path] = {}
+
+    await showcase.load_photos(cards, shown.__setitem__)
+    await showcase.load_photos(cards, shown.__setitem__)
+
+    assert photos.asked == [c.image_urls[0] for c in cards]  # once each
+    assert set(shown) == {c.id for c in cards}
+    assert all(path.read_bytes() == b"jpeg" for path in shown.values())
+    assert {path.parent for path in shown.values()} == {showcase.photos_dir()}
+
+
+async def test_photos_stop_when_kaspi_refuses_and_a_strange_product_code_stays_in_the_folder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _walked()
+    cards, _ = await showcase.list_cards(limit=3)
+    photos = _Photos(fail_from=1)
+    _photo_client(monkeypatch, photos)
+    shown: dict[int, Path] = {}
+
+    await showcase.load_photos(cards, shown.__setitem__)
+
+    assert list(shown) == [cards[0].id] and len(photos.asked) == 1
+    odd = cards[0].model_copy(update={"product_code": "../../x", "image_urls": ["https://c/a.exe"]})
+    path = showcase.photo_path(odd)
+    assert path is not None and path.parent == showcase.photos_dir() and path.suffix == ".jpg"
+    assert showcase.photo_path(odd.model_copy(update={"image_urls": []})) is None
+
+
+async def test_an_answer_that_is_no_picture_is_not_kept_as_the_photo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _walked()
+    cards, _ = await showcase.list_cards(limit=2)
+    photos = _Photos()
+    photos.body, photos.kind = b"<html>robot?</html>", "text/html"
+    _photo_client(monkeypatch, photos)
+    shown: dict[int, Path] = {}
+
+    await showcase.load_photos(cards, shown.__setitem__)
+
+    assert not shown and len(photos.asked) == 1  # stopped at the first one
+    assert not showcase.photos_dir().exists() or not list(showcase.photos_dir().iterdir())
+    photos.body, photos.kind = b"jpeg", "image/jpeg"
+    await showcase.load_photos(cards, shown.__setitem__)
+    assert set(shown) == {card.id for card in cards}  # asked again at the next show

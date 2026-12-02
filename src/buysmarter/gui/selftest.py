@@ -73,6 +73,7 @@ def _isolate(tmp: Path) -> None:
     os.environ["BUYSMARTER_PREFS_FILE"] = str(tmp / "prefs.json")
     os.environ["BUYSMARTER_KNOWLEDGE_DIR"] = str(tmp / "knowledge")
     os.environ["BUYSMARTER_STYLE_DIR"] = str(tmp / "style")
+    os.environ["BUYSMARTER_GIFT_PHOTOS_DIR"] = str(tmp / "gift-photos")
     os.environ["OZON_STATE_PATH"] = str(tmp / "ozon_state.json")
 
 

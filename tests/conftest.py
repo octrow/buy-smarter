@@ -210,6 +210,12 @@ def _isolate_reports(tmp_path, monkeypatch):
     monkeypatch.setattr(report, "_REPORTS_DIR", tmp_path / "reports")
 
 
+@pytest.fixture(autouse=True)
+def _isolate_gift_photos(tmp_path, monkeypatch):
+    """The showcase keeps its cards' photos in the test's folder, not in the user's data."""
+    monkeypatch.setenv("BUYSMARTER_GIFT_PHOTOS_DIR", str(tmp_path / "gift-photos"))
+
+
 @pytest.fixture
 def recommend_result():
     """A minimal finished recommend run: one Kaspi candidate, Almaty, 40 000 ₸ budget."""

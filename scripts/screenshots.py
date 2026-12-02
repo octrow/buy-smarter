@@ -70,6 +70,7 @@ def _grab_all(out: Path) -> None:
     try:
         runner.submit(_seed_categories())
         runner.submit(_seed_style())
+        runner.submit(_seed_gifts())
         window = MainWindow(runner)
         window.resize(*_SIZE)
         window.show()
@@ -256,6 +257,39 @@ async def _seed_style() -> None:
             Image.new("RGB", (300, 400), colour).save(found[-1])
     await profile.add_photos(found[: _STYLE_PHOTOS - 2], disliked=False)
     await profile.add_photos(found[_STYLE_PHOTOS - 2 : _STYLE_PHOTOS], disliked=True)
+
+
+async def _seed_gifts() -> None:
+    """Fifteen cards for «Подарки» from the tests' saved Kaspi answers: a few gift marks, a
+    swatch on disk as every card's photo, so nothing is asked of Kaspi or Jev."""
+    from PySide6.QtGui import QColor, QImage
+
+    from buysmarter.llm import jev
+    from buysmarter.llm.adapter import LlmConfigError
+    from buysmarter.services import catalog_walk as walk
+    from buysmarter.services import showcase
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the repo root, for tests/
+    from tests.fakes import FakeKaspiCatalog
+
+    def no_key() -> str:
+        raise LlmConfigError("Jev is off for screenshots")
+
+    jev.api_key = no_key
+    kaspi = FakeKaspiCatalog(full_pages=1)
+    sections = await walk.load_sections(kaspi)
+    (camping,) = [s for s in sections if s.title == "Туризм и отдых на природе"]
+    await walk.collect(kaspi, section=camping)
+    cards, _ = await showcase.list_cards()
+    for index, mark in ((1, 3), (3, 0), (4, 1)):
+        await showcase.mark_cards([cards[index].id], mark)
+    swatches = ("darkolivegreen", "steelblue", "tan", "slategray", "white")
+    for index, card in enumerate(cards):
+        path = showcase.photo_path(card)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        image = QImage(300, 240 + 40 * (index % 3), QImage.Format.Format_RGB32)
+        image.fill(QColor(swatches[index % len(swatches)]))
+        image.save(str(path))
 
 
 def _pump(app: object, runner: object, seconds: float) -> None:
