@@ -77,6 +77,8 @@ _HOW = {
     cli.NO_TREE: f" Нажмите «{READ_TEXT}»: около 20 запросов к Kaspi.",
     cli.NO_CARDS: f" Собрать: кнопка «{COLLECT_TEXT}» ниже.",
     cli.EMPTY_SHORTLIST: " Балл ставится на витрине клавишами 1–3.",
+    # The showcase is above the walk's card, out of sight when the walk ends.
+    cli.TOTAL: " Карточки — на витрине вверху экрана.",
 }
 _PRIORITY_KEYS = {int(Qt.Key.Key_0) + priority: priority for priority in walk.PAGES_BY_PRIORITY}
 _CODE_ROLE = Qt.ItemDataRole.UserRole
@@ -565,7 +567,7 @@ class WalkPanel(_Work):
             trouble.append(how(cli.LEFT_OUT).format(title=only.title))
         if result.stopped_at:
             trouble.append(cli.STOPPED.format(error=result.error, title=result.stopped_at))
-        self._say(cli.total_line(result))
+        self._say(cli.total_line(result, _HOW[cli.TOTAL]))
         self.trouble.say("\n".join(trouble), "failed" if result.stopped_at else "warning")
 
     def _read(self) -> None:

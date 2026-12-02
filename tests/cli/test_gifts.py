@@ -62,7 +62,9 @@ def test_collect_walks_the_named_section_and_reports_cards_and_requests(kaspi) -
 
     assert "Туризм и отдых на природе: карточек 15, запросов 2" in out
     assert "Собрано разделов: 1, карточек: 15, запросов: 2" in out
-    assert "свежих пропущено: 1" in _run("collect", CAMPING)
+    assert "Смотреть: buysmarter gifts list." in out
+    again = _run("collect", CAMPING)
+    assert "свежих пропущено: 1" in again and "gifts list" not in again  # nothing new to see
 
 
 def test_collect_says_where_kaspi_stopped_it(kaspi) -> None:

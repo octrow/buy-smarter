@@ -179,7 +179,8 @@ def test_collect_walks_the_picked_section_and_says_what_it_stored(qtbot, runner,
     _click(qtbot, panel, panel.one_button)
 
     total = "Собрано разделов: 1, карточек: 15, запросов: 2; свежих пропущено: 0."
-    assert panel.status.text() == total
+    # The showcase is above the panel, out of sight: the line says where the cards went.
+    assert panel.status.text() == total + " Карточки — на витрине вверху экрана."
     assert panel.trouble.text() == how(gifts_cli.UNRATED).format(cards=15)
     assert panel.progress_count.text() == "1 из 1" and not panel.progress.isVisibleTo(panel)
     _idle(qtbot, runner)
@@ -187,7 +188,7 @@ def test_collect_walks_the_picked_section_and_says_what_it_stored(qtbot, runner,
 
     _click(qtbot, panel, panel.one_button)
 
-    assert "свежих пропущено: 1" in panel.status.text()
+    assert panel.status.text().endswith("свежих пропущено: 1.")  # nothing new: no pointer
 
 
 def test_collect_walks_the_plan_from_the_chosen_priority_up(qtbot, runner, tree):

@@ -86,6 +86,7 @@ _HOW = {
     NO_TREE: " Сначала: buysmarter gifts sections.",
     NO_CARDS: " Собрать: buysmarter gifts collect.",
     EMPTY_SHORTLIST: " Поставить балл: buysmarter gifts mark.",
+    TOTAL: " Смотреть: buysmarter gifts list.",
 }
 
 gifts_app = typer.Typer(
@@ -241,13 +242,16 @@ def priority_line(title: str, priority: int | None) -> str:
     return text.format(title=title, priority=priority)
 
 
-def total_line(result: walk.WalkResult) -> str:
-    return TOTAL.format(
+def total_line(result: walk.WalkResult, where: str) -> str:
+    """What a walk stored; ``where`` to look at the cards is said only when it stored some."""
+    cards = sum(w.cards for w in result.walked)
+    line = TOTAL.format(
         sections=len(result.walked),
-        cards=sum(w.cards for w in result.walked),
+        cards=cards,
         requests=sum(w.requests for w in result.walked),
         fresh=result.fresh,
     )
+    return line + where if cards else line
 
 
 @gifts_app.command()
@@ -294,7 +298,7 @@ def collect(
     except walk.WALK_ERRORS as exc:
         console.print(f"[red]{escape(KASPI_DOWN.format(error=walk.failure(exc)))}[/red]")
         raise typer.Exit(1) from exc
-    console.print(escape(total_line(result)), soft_wrap=True)
+    console.print(escape(total_line(result, _HOW[TOTAL])), soft_wrap=True)
     if unrated := result.unrated:
         _warn(_how(UNRATED).format(cards=unrated))
     if only and result.idle:
