@@ -363,6 +363,16 @@ class GiftsScreen(QWidget):
 
     def _build_fields(self) -> None:
         """The three filters, as `gifts list` has them: section, price cap, gift mark."""
+        self._build_section_field()
+        self._build_cap_field()
+        self.marks = QComboBox()
+        self.marks.setAccessibleName("Балл")
+        for label, mark, unmarked in MARK_FILTERS:
+            self.marks.addItem(label, (mark, unmarked))
+        self.marks.currentIndexChanged.connect(self._filter_changed)
+
+    def _build_section_field(self) -> None:
+        """A section is typed or picked from the tree's paths the field lists."""
         self.section = QLineEdit(placeholderText=ANY_SECTION, clearButtonEnabled=True)
         self.section.setAccessibleName("Раздел")
         self.section.editingFinished.connect(self._filter_changed)
@@ -373,6 +383,8 @@ class GiftsScreen(QWidget):
         if (popup := completer.popup()) is not None:
             popup.setObjectName("completerPopup")  # the theme styles it as a combo's list
         self.section.setCompleter(completer)
+
+    def _build_cap_field(self) -> None:
         self.cap = budget_box()
         self.cap.setMaximum(walk.PRICE_CAP)
         self.cap.setSingleStep(_CAP_STEP)
@@ -380,11 +392,6 @@ class GiftsScreen(QWidget):
         self.cap.setKeyboardTracking(False)  # a typed price filters once, when it is finished
         self.cap.setAccessibleName("Цена до")
         self.cap.valueChanged.connect(self._filter_changed)
-        self.marks = QComboBox()
-        self.marks.setAccessibleName("Балл")
-        for label, mark, unmarked in MARK_FILTERS:
-            self.marks.addItem(label, (mark, unmarked))
-        self.marks.currentIndexChanged.connect(self._filter_changed)
 
     def _build_filters(self) -> QGroupBox:
         self._build_fields()
