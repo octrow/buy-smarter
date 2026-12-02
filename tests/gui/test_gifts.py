@@ -8,7 +8,7 @@ import httpx
 import pytest
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from buysmarter.cli import gifts as gifts_cli
 from buysmarter.db.base import async_session
@@ -69,6 +69,7 @@ def walked(monkeypatch) -> list[showcase.ShowcaseCard]:
 
 def _screen(qtbot, runner, opened: list[str] | None = None) -> GiftsScreen:
     screen = GiftsScreen(runner, open_url=(opened if opened is not None else []).append)
+    screen.similar.setChecked(True)  # every card of the fixture: the collapse has its own test
     qtbot.addWidget(screen)
     screen.resize(1000, 700)
     screen.show()
@@ -201,6 +202,12 @@ def test_the_filters_narrow_the_page_by_price_gift_mark_and_section(qtbot, runne
     qtbot.waitUntil(lambda: _shown(screen) == cheap[:PAGE], timeout=WAIT_MS)
 
     screen.cap.setValue(0)
+    screen.similar.setChecked(False)  # one card of a kind, with a line for the rest
+    one_of_kind = asyncio.run(showcase.list_cards(similar=False, limit=PAGE))[0]
+    qtbot.waitUntil(lambda: _shown(screen) == [c.id for c in one_of_kind], timeout=WAIT_MS)
+    assert any("похожих" in label.text() for label in screen.grid.findChildren(QLabel))
+
+    screen.similar.setChecked(True)
     screen.section.setText("товары для рыбалки")
     screen.section.editingFinished.emit()
     qtbot.waitUntil(lambda: screen.status.text() == NO_CARDS, timeout=WAIT_MS)

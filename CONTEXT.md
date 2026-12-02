@@ -122,4 +122,8 @@ _Avoid_: favourites, wishlist (a wishlist is what the user wants for themself)
 
 **Showcase**:
 The collected cards shown for browsing, ordered by gift appeal, where the user gives gift marks. It is a separate flow from the ranked answer: nothing is searched, filtered out or given a role.
+
+**Kind** (of a card):
+What a card is, read from its title's first words up to the noun («худи», «мягкая игрушка», «набор кружек»). The showcase shows one card of a kind in a section unless the user asks for similar cards.
+_Avoid_: duplicate (that is the same product, `services/matching`)
 _Avoid_: feed of recommendations, report

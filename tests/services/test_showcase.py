@@ -326,3 +326,41 @@ async def test_an_answer_that_is_no_picture_is_not_kept_as_the_photo(
     photos.body, photos.kind = b"jpeg", "image/jpeg"
     await showcase.load_photos(cards, shown.__setitem__)
     assert set(shown) == {card.id for card in cards}  # asked again at the next show
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Худи Urban Outfit однотонный черный", "худи"),
+        ("Мягкая игрушка Мишка 30 см", "мягкая игрушка"),
+        ("Набор кружек , 300 мл, фарфор, 6 шт.", "набор кружек"),
+        ("Комплект Ease 2-спальный хлопок", "комплект"),  # a brand after the set word
+        ("Магнит-сувенир Алматы", "магнит-сувенир"),
+    ],
+)
+def test_a_cards_kind_is_its_titles_first_words_up_to_the_noun(title, expected) -> None:
+    assert showcase.kind(title) == expected
+
+
+def test_one_of_similar_keeps_the_first_card_of_a_kind_in_each_section() -> None:
+    rows = [(1, 10, "Худи черный"), (2, 10, "Свитшот"), (3, 10, "Худи белый"), (4, 20, "Худи")]
+
+    assert showcase.one_of_similar(rows) == {1: 2, 2: 1, 4: 1}
+
+
+async def test_without_similar_one_card_of_a_kind_shows_but_the_shortlist_shows_all() -> None:
+    await _walked()
+    every, _ = await showcase.list_cards()
+    lamps = [c for c in every if showcase.kind(c.title) == "фонарь"]
+    assert len(lamps) > 1
+
+    cards, total = await showcase.list_cards(similar=False)
+
+    assert total == len(cards) < len(every)
+    (lamp,) = [c for c in cards if showcase.kind(c.title) == "фонарь"]
+    assert (lamp.id, lamp.similar) == (lamps[0].id, len(lamps) - 1)
+    assert sum(c.similar for c in cards) == len(every) - len(cards)
+    page, _ = await showcase.list_cards(similar=False, limit=3, offset=3)
+    assert [c.id for c in page] == [c.id for c in cards[3:6]]
+    await showcase.mark_cards([c.id for c in lamps], 1)
+    assert (await showcase.list_cards(mark=1, similar=False))[1] == len(lamps)

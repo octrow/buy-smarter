@@ -58,6 +58,7 @@ CARD_HEADERS = ("№", "Карточка", "Цена", "Раздел", "Пода
 NO_VALUE = "—"
 PAGE_SIZE = 30  # cards on one page of `gifts list`
 SHOWN = "Показано {shown} из {total}."
+SIMILAR = " (ещё {count} похожих)"
 NEXT_PAGE = " Дальше: --page {page}."
 SAME_AGAIN = " Дальше: та же команда."
 SEEN = (
@@ -399,7 +400,7 @@ def card_rows(cards: list[showcase.ShowcaseCard]) -> list[list[str]]:
     return [
         [
             str(card.id),
-            card.title,
+            card.title + (SIMILAR.format(count=card.similar) if card.similar else ""),
             kzt(card.price),
             card.section,
             NO_VALUE if card.gift_appeal is None else f"{card.gift_appeal:.2f}",
@@ -457,6 +458,12 @@ def list_cards(
     unmarked: Annotated[
         bool, typer.Option("--unmarked", help="Only cards you have not marked yet.")
     ] = False,
+    similar: Annotated[
+        bool,
+        typer.Option(
+            "--similar", help="Every card: else one card of a kind in a section (one hoodie)."
+        ),
+    ] = False,
     limit: Annotated[int, typer.Option("--limit", min=1, help="Cards on a page.")] = PAGE_SIZE,
     page: Annotated[int, typer.Option("--page", min=1, help="Which page to show.")] = 1,
     seen: Annotated[
@@ -483,6 +490,7 @@ def list_cards(
             cap=cap,
             mark=mark,
             unmarked=unmarked,
+            similar=similar,
             limit=limit,
             offset=(page - 1) * limit,
         )

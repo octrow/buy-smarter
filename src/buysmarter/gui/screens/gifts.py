@@ -24,6 +24,7 @@ from PySide6.QtGui import (
     QShowEvent,
 )
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QCompleter,
     QFrame,
@@ -78,7 +79,16 @@ MARK_FILTERS: tuple[tuple[str, int | None, bool], ...] = (
     ("От 3", 3, False),
 )
 # The filters `showcase.list_cards` takes, as the fields stand when the screen opens.
-_NO_FILTERS: dict[str, Any] = {"section": None, "cap": None, "mark": None, "unmarked": False}
+_NO_FILTERS: dict[str, Any] = {
+    "section": None,
+    "cap": None,
+    "mark": None,
+    "unmarked": False,
+    "similar": False,
+}
+SIMILAR_TEXT = "Похожие"
+SIMILAR_HINT = "Все карточки, а не одна карточка каждого вида в разделе"
+SIMILAR_LINE = "ещё {count} похожих"
 _CAP_STEP = 500
 _PHOTO_PX = 144
 _BADGE_PX = 24
@@ -192,6 +202,8 @@ class _Tile(QFrame):
         layout.addLayout(self._build_price_row())
         layout.addWidget(QLabel(card.title, wordWrap=True))
         layout.addWidget(caption(f"{card.section} · {card.delivery_text}"))
+        if card.similar:
+            layout.addWidget(caption(SIMILAR_LINE.format(count=card.similar)))
         layout.addStretch(1)  # a short card in a row of tall ones keeps its text at the top
         for label in self.findChildren(QLabel):  # a click anywhere picks the tile
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -392,6 +404,9 @@ class GiftsScreen(QWidget):
         for label, mark, unmarked in MARK_FILTERS:
             self.marks.addItem(label, (mark, unmarked))
         self.marks.currentIndexChanged.connect(self._filter_changed)
+        self.similar = QCheckBox(SIMILAR_TEXT)
+        self.similar.setToolTip(SIMILAR_HINT)
+        self.similar.toggled.connect(self._filter_changed)
 
     def _build_section_field(self) -> None:
         """A section is typed or picked from the tree's paths the field lists."""
@@ -425,6 +440,7 @@ class GiftsScreen(QWidget):
         row.addLayout(_captioned("Раздел", self.section), 1)
         row.addLayout(_captioned("Цена до", self.cap))
         row.addLayout(_captioned("Балл", self.marks))
+        row.addWidget(self.similar, 0, Qt.AlignmentFlag.AlignBottom)
         card = QGroupBox("Витрина")
         inside = card_body(QVBoxLayout(card))
         inside.addLayout(row)
@@ -469,6 +485,7 @@ class GiftsScreen(QWidget):
             "cap": self.cap.value() or None,
             "mark": mark,
             "unmarked": unmarked,
+            "similar": self.similar.isChecked(),
         }
         if query != self._query:
             self._query = query

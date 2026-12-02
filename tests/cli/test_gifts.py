@@ -141,13 +141,15 @@ def test_list_shows_the_showcase_by_pages_and_says_how_to_go_on(kaspi) -> None:
     assert "buysmarter gifts sections" in _run("list", "--section", "туризм", code=1)  # no tree
     _run("collect", CAMPING)
 
-    out = _run("list", "--limit", "5")
+    out = _run("list", "--similar", "--limit", "5")
 
     assert FLASHLIGHT in out and "1 600" in out and "экспресс" in out
     assert "Показано 5 из 15. Дальше: --page 2." in out
-    assert "Показано 5 из 15." in _run("list", "--limit", "5", "--page", "3")
-    assert "Показано 15 из 15." in _run("list", "--section", "спорт, туризм")
+    assert "Показано 5 из 15." in _run("list", "--similar", "--limit", "5", "--page", "3")
+    assert "Показано 15 из 15." in _run("list", "--similar", "--section", "спорт, туризм")
     assert "уточните" in _run("list", "--section", "туризм", code=1)
+    one_of_kind = _run("list")  # without --similar: one flashlight stands for the others
+    assert "похожих" in one_of_kind and "из 15." not in one_of_kind
     assert "--mark" in _run("list", "--unmarked", "--mark", "1", code=1)
 
 
@@ -157,7 +159,7 @@ def test_mark_gives_cards_a_gift_mark_and_list_filters_by_it(kaspi) -> None:
     assert f"Балл 3: «{FLASHLIGHT}»" in _run("mark", "1,2", "3")
 
     assert "Показано 2 из 2." in _run("list", "--mark", "1")
-    assert "Показано 13 из 13." in _run("list", "--unmarked")
+    assert "Показано 13 из 13." in _run("list", "--similar", "--unmarked")
     assert "с номерами 99 нет" in _run("mark", "1,99", "0", code=1)
     assert "через запятую" in _run("mark", "первая", "1", code=1)
     assert "Показано 2 из 2." in _run("list", "--mark", "3")  # the refused 0 touched no card
@@ -209,13 +211,14 @@ def test_export_checks_the_prices_then_writes_the_shortlist_as_csv_and_markdown(
 
 def test_list_seen_gives_0_to_the_unmarked_cards_of_the_page_and_keeps_a_given_mark(kaspi) -> None:
     _run("collect", "туризм и отдых на природе")
-    first = _run("list", "--limit", "1").split("│")[1].strip()
+    first = _run("list", "--similar", "--limit", "1").split("│")[1].strip()
     _run("mark", first, "2")
 
-    out = _run("list", "--unmarked", "--limit", "5", "--seen")
+    out = _run("list", "--similar", "--unmarked", "--limit", "5", "--seen")
 
     assert "поставлен 0 (5)" in out and "Дальше: та же команда" in out
-    assert "Показано 5 из 9" in _run("list", "--unmarked", "--limit", "5")  # the next ones
+    # the next ones
+    assert "Показано 5 из 9" in _run("list", "--similar", "--unmarked", "--limit", "5")
     assert "Показано 1 из 1" in _run("list", "--mark", "1")  # the mark of 2 stayed
 
 

@@ -533,6 +533,30 @@ async def list_cards(
     The highest gift appeal first, the cards without one last, in the popular order. ``mark`` is
     the lowest gift mark to show; ``unmarked`` shows only the cards the user has not marked.
     """
+    where = _card_filters(card_ids, section_ids, cap, mark, unmarked)
+    total = await session.scalar(select(func.count(Card.id)).where(*where)) or 0
+    stmt = (
+        select(Card, Product, CatalogSection)
+        .join(Product, Product.id == Card.product_id)
+        .join(CatalogSection, CatalogSection.id == Card.section_id)
+        .where(*where)
+        .order_by(*_SHOWCASE_ORDER)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [(row[0], row[1], row[2]) for row in (await session.execute(stmt)).all()], total
+
+
+_SHOWCASE_ORDER = (Card.gift_appeal.desc().nulls_last(), Card.position, Card.id)
+
+
+def _card_filters(
+    card_ids: Collection[int] | None,
+    section_ids: Collection[int] | None,
+    cap: int | None,
+    mark: int | None,
+    unmarked: bool,
+) -> list[ColumnElement[bool]]:
     where: list[ColumnElement[bool]] = []
     if card_ids is not None:
         where.append(Card.id.in_(card_ids))
@@ -544,17 +568,28 @@ async def list_cards(
         where.append(Card.gift_mark.is_(None))
     elif mark is not None:
         where.append(Card.gift_mark >= mark)
-    total = await session.scalar(select(func.count(Card.id)).where(*where)) or 0
+    return where
+
+
+async def list_card_titles(
+    session: AsyncSession,
+    *,
+    section_ids: Collection[int] | None = None,
+    cap: int | None = None,
+    mark: int | None = None,
+    unmarked: bool = False,
+) -> list[tuple[int, int, str]]:
+    """Every card the filters let through as (card id, section id, title), in the showcase order.
+
+    Light rows: the showcase groups similar cards over all of them before it reads one page.
+    """
     stmt = (
-        select(Card, Product, CatalogSection)
+        select(Card.id, Card.section_id, Product.title)
         .join(Product, Product.id == Card.product_id)
-        .join(CatalogSection, CatalogSection.id == Card.section_id)
-        .where(*where)
-        .order_by(Card.gift_appeal.desc().nulls_last(), Card.position, Card.id)
-        .limit(limit)
-        .offset(offset)
+        .where(*_card_filters(None, section_ids, cap, mark, unmarked))
+        .order_by(*_SHOWCASE_ORDER)
     )
-    return [(row[0], row[1], row[2]) for row in (await session.execute(stmt)).all()], total
+    return [(row[0], row[1], row[2]) for row in (await session.execute(stmt)).all()]
 
 
 async def set_gift_marks(session: AsyncSession, card_ids: Collection[int], mark: int) -> None:

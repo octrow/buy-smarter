@@ -54,6 +54,11 @@ EXPORT_STEM = "gifts-shortlist-{date}"
 EXPORT_TITLE = "# Шорт-лист подарков, {date}"
 CSV_HEADERS = ("Название", "Цена", "Ссылка", "Балл", "Дата сбора", "Доставка")
 MARKDOWN_HEADERS = ("Балл", "Карточка", "Цена", "Доставка", "Дата сбора")
+# A kind is the title's first words up to its first noun: «Худи», «Мягкая игрушка», «Набор
+# кружек». An adjective is told by its ending, a set word takes the noun after it.
+ADJECTIVE_ENDINGS = ("ая", "яя", "ый", "ий", "ой", "ое", "ее", "ые", "ие")
+SET_WORDS = frozenset({"набор", "комплект"})
+KIND_WORDS = 3
 
 
 class ShowcaseCard(BaseModel):
@@ -72,6 +77,7 @@ class ShowcaseCard(BaseModel):
     in_stock: bool
     collected_at: datetime
     image_urls: list[str]
+    similar: int = 0  # cards of the same kind and section the showcase does not show
 
     @property
     def delivery_text(self) -> str:
@@ -145,19 +151,47 @@ def _shown(card: Card, product: Product, section: CatalogSection) -> ShowcaseCar
     )
 
 
+def kind(title: str) -> str:
+    """What the card is, from its title: «Худи Urban Outfit черный» is «худи»."""
+    words: list[str] = []
+    for word in re.findall(r"[\w-]+", title)[:KIND_WORDS]:
+        if words and words[-1] in SET_WORDS and not word.islower():
+            break  # «Комплект Ease»: a brand after the set word, not what the set holds
+        words.append(word.lower())
+        if words[-1] not in SET_WORDS and not words[-1].endswith(ADJECTIVE_ENDINGS):
+            break
+    return " ".join(words)
+
+
+def one_of_similar(rows: list[tuple[int, int, str]]) -> dict[int, int]:
+    """The first card of each kind in each section, and how many of its kind it stands for.
+
+    ``rows`` are (card id, section id, title) in the showcase order; the result keeps it.
+    """
+    firsts: dict[tuple[int, str], int] = {}
+    counts: dict[int, int] = {}
+    for card_id, section_id, title in rows:
+        first = firsts.setdefault((section_id, kind(title)), card_id)
+        counts[first] = counts.get(first, 0) + 1
+    return counts
+
+
 async def list_cards(
     *,
     section: CatalogSection | None = None,
     cap: int | None = None,
     mark: int | None = None,
     unmarked: bool = False,
+    similar: bool = True,
     limit: int | None = None,
     offset: int = 0,
 ) -> tuple[list[ShowcaseCard], int]:
     """A page of the showcase, the highest gift appeal first, and how many cards fit in all.
 
     ``section`` also covers the sections under it; ``cap`` is the highest price; ``mark`` the
-    lowest gift mark; ``unmarked`` leaves only the cards the user has not marked.
+    lowest gift mark; ``unmarked`` leaves only the cards the user has not marked. Without
+    ``similar`` a section shows one card of a kind, the one with the highest gift appeal, and
+    the total counts such cards; the shortlist (``mark`` 1 and up) always shows every card.
     """
     async with async_session() as session:
         section_ids = None
@@ -168,16 +202,26 @@ async def list_cards(
                 for s in await repo.list_sections(session, section.source)
                 if s.path[:depth] == section.path
             ]
-        rows, total = await repo.list_cards(
-            session,
-            section_ids=section_ids,
-            cap=cap,
-            mark=mark,
-            unmarked=unmarked,
-            limit=limit,
-            offset=offset,
+        if similar or (mark is not None and mark >= SHORTLIST_MARK):
+            rows, total = await repo.list_cards(
+                session,
+                section_ids=section_ids,
+                cap=cap,
+                mark=mark,
+                unmarked=unmarked,
+                limit=limit,
+                offset=offset,
+            )
+            return [_shown(*row) for row in rows], total
+        titles = await repo.list_card_titles(
+            session, section_ids=section_ids, cap=cap, mark=mark, unmarked=unmarked
         )
-    return [_shown(*row) for row in rows], total
+        counts = one_of_similar(titles)
+        shown = list(counts)[offset : None if limit is None else offset + limit]
+        rows, _ = await repo.list_cards(session, card_ids=shown)
+    by_id = {row[0].id: _shown(*row) for row in rows}
+    cards = [by_id[i].model_copy(update={"similar": counts[i] - 1}) for i in shown if i in by_id]
+    return cards, len(counts)
 
 
 async def mark_cards(card_ids: Collection[int], mark: int) -> list[ShowcaseCard]:
