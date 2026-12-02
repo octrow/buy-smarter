@@ -23,6 +23,7 @@ from buysmarter.config import get_settings
 from buysmarter.db import repo
 from buysmarter.db.base import async_session, utcnow
 from buysmarter.db.models import CatalogSection
+from buysmarter.llm import gift_appeal
 from buysmarter.services.recommend import resolve_city
 
 logger = logging.getLogger(__name__)
@@ -37,7 +38,7 @@ MAX_LEVEL = 3
 # The top of Kaspi's lowest price bucket ("до 10 000 т"): the only one a walk asks so far.
 PRICE_CAP = 10_000
 FRESH_FOR = timedelta(days=7)
-PATH_SEPARATOR = " → "
+PATH_SEPARATOR = gift_appeal.PATH_SEPARATOR
 # The site's own paging of a section. `KaspiClient.search` asks `pl/filters`, which carries the
 # tree but answers 400 from the third page on (live, 2026-12-02); both give the same cards in the
 # same order for the same page.
@@ -78,11 +79,22 @@ WALK_ERRORS = (httpx.HTTPError, UnexpectedAnswer)
 
 
 class SectionWalk(BaseModel):
-    """One walked section: how many cards it gave and how many requests it took."""
+    """One walked section: how many cards it gave and how many requests it took.
+
+    ``unrated`` is how many of the section's cards have no gift appeal after the walk.
+    """
 
     title: str
     cards: int
     requests: int
+    unrated: int = 0
+
+
+class JevRun(BaseModel):
+    """How many sections or cards Jev was asked about and how many it answered."""
+
+    asked: int = 0
+    answered: int = 0
 
 
 class WalkResult(BaseModel):
@@ -219,7 +231,55 @@ async def load_sections(
         nodes.update((n.code, n) for n in parse_tree(payload) or [top])
     async with async_session() as session:
         await repo.upsert_sections(session, SOURCE, nodes.values())
+    await rate_sections()
+    async with async_session() as session:
         return await repo.list_sections(session, SOURCE)
+
+
+def _skipped_by_default(section: CatalogSection, by_code: dict[str, CatalogSection]) -> bool:
+    """The section or one above it is in ``SKIPPED_BY_DEFAULT``."""
+    node: CatalogSection | None = section
+    while node is not None:
+        if node.code in SKIPPED_BY_DEFAULT:
+            return True
+        node = by_code.get(node.parent_code) if node.parent_code else None
+    return False
+
+
+async def rate_sections() -> JevRun:
+    """Ask Jev about every stored section and write the automatic priority from its answer.
+
+    The sections skipped by default keep their 0 and are not asked about; the user's own value
+    is never written. A section Jev did not answer for keeps the automatic priority it had.
+    """
+    async with async_session() as session:
+        sections = await repo.list_sections(session, SOURCE)
+    by_code = {s.code: s for s in sections}
+    asked = [s for s in sections if not _skipped_by_default(s, by_code)]
+    scores = await gift_appeal.section_scores([s.path for s in asked])
+    priorities = {
+        section.id: gift_appeal.priority_of(score)
+        for section, score in zip(asked, scores, strict=True)
+        if score is not None
+    }
+    async with async_session() as session:
+        await repo.set_auto_priorities(session, priorities)
+    return JevRun(asked=len(asked), answered=len(priorities))
+
+
+async def rate_cards(section_id: int | None = None) -> JevRun:
+    """Ask Jev for the gift appeal of the cards that have none, of one section or of all."""
+    async with async_session() as session:
+        cards = await repo.cards_without_appeal(session, section_id)
+    scores = await gift_appeal.card_scores([title for _, title in cards])
+    appeal = {
+        card_id: score
+        for (card_id, _), score in zip(cards, scores, strict=True)
+        if score is not None
+    }
+    async with async_session() as session:
+        await repo.set_gift_appeal(session, appeal)
+    return JevRun(asked=len(cards), answered=len(appeal))
 
 
 async def collect(
@@ -235,11 +295,14 @@ async def collect(
 
     A section walked within ``FRESH_FOR`` is not asked again. When Kaspi refuses or the network
     fails the walk stops there: what is stored stays, and the next walk goes on from that section.
+    Jev gives each walked section's cards their gift appeal; once it leaves a card without one
+    it is not asked again in this walk (a Jev that is away would cost a timeout per section).
     """
     sections = await load_sections(client, cap=cap)
     by_code = {s.code: s for s in sections}
     plan = [by_code[section.code]] if section is not None else walk_plan(sections, threshold)
     result = WalkResult()
+    jev_answers = True
     for planned in plan:
         priority = effective_priority(planned, by_code)
         if priority < min_priority:
@@ -254,6 +317,9 @@ async def collect(
             result.stopped_at = planned.title
             result.error = failure(exc)
             break
+        unrated = await _unrated_after(planned.id, ask_jev=jev_answers)
+        jev_answers = jev_answers and unrated == 0
+        walked = walked.model_copy(update={"unrated": unrated})
         result.walked.append(walked)
         if on_section is not None:
             on_section(walked)
@@ -328,3 +394,15 @@ async def _walk_section(
                 break
         await repo.mark_section_collected(session, section.id, started)
     return SectionWalk(title=section.title, cards=len(saved), requests=requests)
+
+
+async def _unrated_after(section_id: int, *, ask_jev: bool) -> int:
+    """How many of the section's cards have no gift appeal, once Jev was asked about them.
+
+    Without Jev the walk is as good: the cards stay in the popular order.
+    """
+    if ask_jev:
+        rated = await rate_cards(section_id)
+        return rated.asked - rated.answered
+    async with async_session() as session:
+        return len(await repo.cards_without_appeal(session, section_id))

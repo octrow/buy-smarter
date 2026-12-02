@@ -1,6 +1,7 @@
 """Shared test doubles."""
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -140,3 +141,25 @@ class FakeKaspiCatalog:
 
     async def aclose(self) -> None:
         pass
+
+
+def jev_scores(
+    score_of: Callable[[Any], float], calls: list[list[Any]] | None = None
+) -> Callable[..., Any]:
+    """A stand-in for a module's ``system_one`` asked one question per item of the state's one list.
+
+    ``score_of`` gives an item its answer, under the key of the question's type (``noul``,
+    ``score``); ``calls`` collects the list of every request.
+    """
+
+    async def system_one(state: dict[str, list[Any]], questions: dict[str, Any]) -> dict[str, Any]:
+        (items,) = state.values()
+        if calls is not None:
+            calls.append(items)
+        assert list(questions) == [f"q{i}" for i in range(len(items))]
+        return {
+            key: {asked["type"]: score_of(item)}
+            for (key, asked), item in zip(questions.items(), items, strict=True)
+        }
+
+    return system_one

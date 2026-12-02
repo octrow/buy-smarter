@@ -434,6 +434,37 @@ async def set_section_priority(
     await session.commit()
 
 
+async def set_auto_priorities(session: AsyncSession, priorities: dict[int, int]) -> None:
+    """Write the automatic section priority by section id; the user's own value is not touched."""
+    if priorities:
+        rows = [{"id": key, "auto_priority": value} for key, value in priorities.items()]
+        await session.execute(update(CatalogSection), rows)
+        await session.commit()
+
+
+async def cards_without_appeal(
+    session: AsyncSession, section_id: int | None = None
+) -> list[tuple[int, str]]:
+    """``(card id, product title)`` of the cards with no gift appeal yet, of one section or all."""
+    stmt = (
+        select(Card.id, Product.title)
+        .join(Product, Product.id == Card.product_id)
+        .where(Card.gift_appeal.is_(None))
+        .order_by(Card.id)
+    )
+    if section_id is not None:
+        stmt = stmt.where(Card.section_id == section_id)
+    return [(row[0], row[1]) for row in (await session.execute(stmt)).all()]
+
+
+async def set_gift_appeal(session: AsyncSession, appeal: dict[int, float]) -> None:
+    """Write the gift appeal by card id."""
+    if appeal:
+        rows = [{"id": key, "gift_appeal": value} for key, value in appeal.items()]
+        await session.execute(update(Card), rows)
+        await session.commit()
+
+
 async def mark_section_collected(session: AsyncSession, section_id: int, started: datetime) -> None:
     """Stamp a finished walk of the section with the time it began: fresh from then on.
 

@@ -3,10 +3,11 @@
 from contextlib import asynccontextmanager
 
 import pytest
-from tests.fakes import CAMPING, FakeKaspiCatalog
+from tests.fakes import CAMPING, FakeKaspiCatalog, jev_scores
 from typer.testing import CliRunner
 
 from buysmarter.cli import main
+from buysmarter.llm import gift_appeal
 from buysmarter.services import catalog_walk as walk
 
 runner = CliRunner()
@@ -83,3 +84,22 @@ def test_sections_says_kaspi_is_down_when_the_tree_cannot_be_read(kaspi) -> None
     kaspi.trees[""] = {"data": {}}
 
     assert "Kaspi не ответил (непонятный ответ)" in _run("sections", code=1)
+
+
+def test_rate_asks_jev_about_sections_and_unrated_cards(kaspi, monkeypatch) -> None:
+    out = _run("collect", CAMPING)
+    assert "Без подарочности: 15" in out and "buysmarter gifts rate" in out
+    assert "Jev не ответил" in _run("rate", code=1)
+
+    monkeypatch.setattr(
+        gift_appeal, "system_one", jev_scores(lambda item: 3.0 if isinstance(item, dict) else 0.9)
+    )
+    out = _run("rate")
+
+    assert "карточек: 15 из 15" in out
+    assert "приоритет 2 — 0, приоритет 1 — 0" in out  # every section Jev was asked about got 3
+    assert "3 сверху" not in _run("sections") and "│ 3 " in _run("sections")
+
+
+def test_rate_without_a_stored_tree_says_to_read_it_first(kaspi) -> None:
+    assert "Сначала: buysmarter gifts sections" in _run("rate", code=1)

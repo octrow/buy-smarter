@@ -9,8 +9,10 @@ from sqlalchemy import func, select, update
 from buysmarter.db import repo
 from buysmarter.db.base import async_session, utcnow
 from buysmarter.db.models import Card, CatalogSection, PriceSnapshot, Product
+from buysmarter.llm import gift_appeal
+from buysmarter.llm.adapter import LlmError
 from buysmarter.services import catalog_walk as walk
-from tests.fakes import CAMPING, CAR_GOODS, FISHING, SPORTS, FakeKaspiCatalog
+from tests.fakes import CAMPING, CAR_GOODS, FISHING, SPORTS, FakeKaspiCatalog, jev_scores
 
 REPLACEMENT_PARTS = ":category:Replacement parts"
 
@@ -276,3 +278,108 @@ async def test_a_card_of_an_older_walk_is_told_by_its_sections_walk_time() -> No
     walked_at = _titled(await _synced(), "Туризм и отдых на природе").collected_at
     assert walked_at is not None
     assert all(card.collected_at >= walked_at for card in await _cards())
+
+
+def _jev(monkeypatch, score_of, calls: list[list[str]] | None = None) -> None:
+    monkeypatch.setattr(gift_appeal, "system_one", jev_scores(score_of, calls))
+
+
+async def test_jev_gives_every_section_a_priority_and_never_touches_the_users(monkeypatch) -> None:
+    sections = await _synced()
+    await _set_priority(_titled(sections, "Кемпинг"), 1)
+    _jev(
+        monkeypatch,
+        lambda item: 3.0 if "рыбалк" in str(item) or item["section"] == "Жерлицы" else 0.0,
+    )
+
+    run = await walk.rate_sections()
+
+    sections = await _synced()
+    car_parts = [s for s in sections if s.auto_priority == 0]
+    assert {"Автозапчасти", "Двигатель", "Защита и внешний тюнинг"} <= {s.title for s in car_parts}
+    assert run.asked == run.answered == len(sections) - len(car_parts)
+    assert _titled(sections, "Товары для рыбалки").auto_priority == 3
+    assert _titled(sections, "Жерлицы").auto_priority == 3
+    assert _titled(sections, "Туризм и отдых на природе").auto_priority == 1
+    camping = _titled(sections, "Кемпинг")
+    assert (camping.auto_priority, camping.user_priority) == (1, 1)
+
+    _jev(monkeypatch, lambda item: 3.0)  # Jev asked again, with another opinion
+    await walk.rate_sections()
+
+    camping = _titled(await _synced(), "Кемпинг")
+    assert (camping.auto_priority, camping.user_priority) == (3, 1)
+    assert _titled(await _synced(), "Автозапчасти").auto_priority == 0
+
+
+async def test_a_tree_read_from_kaspi_gets_jevs_priorities_at_once(monkeypatch) -> None:
+    _jev(monkeypatch, lambda item: 3.0)
+
+    sections = await _synced()
+
+    assert {s.auto_priority for s in sections} == {0, 3}
+
+
+async def test_without_jev_sections_keep_priority_2_and_the_walk_stores_cards_unrated() -> None:
+    kaspi = FakeKaspiCatalog(full_pages=1)
+    camping = _titled(await walk.load_sections(kaspi), "Туризм и отдых на природе")
+    assert camping.auto_priority == walk.DEFAULT_PRIORITY
+    assert (await walk.rate_sections()).answered == 0
+
+    result = await walk.collect(kaspi, section=camping)
+
+    cards = await _cards()
+    assert len(cards) == 15 and all(card.gift_appeal is None for card in cards)
+    assert [card.position for card in cards] == list(range(15))  # the popular order is what is left
+    assert (result.walked[0].cards, result.walked[0].unrated, result.stopped_at) == (15, 15, None)
+    assert _titled(await _synced(), "Туризм и отдых на природе").collected_at is not None
+
+
+async def test_a_walked_card_gets_its_gift_appeal_once(monkeypatch) -> None:
+    camping = _titled(await _synced(), "Туризм и отдых на природе")
+    _jev(monkeypatch, lambda title: 0.7)
+    result = await walk.collect(FakeKaspiCatalog(full_pages=0), section=camping)
+    assert result.walked[0].unrated == 0
+    assert [card.gift_appeal for card in await _cards()] == [0.7] * 3
+    async with async_session() as session:
+        await session.execute(update(CatalogSection).values(collected_at=None))
+        await session.commit()
+
+    asked: list[list[str]] = []
+    _jev(monkeypatch, lambda title: 0.2, asked)
+    camping = _titled(await _synced(), "Туризм и отдых на природе")
+    await walk.collect(FakeKaspiCatalog(full_pages=0), section=camping)
+
+    assert asked == []  # the same three cards: nothing new to ask about
+    assert [card.gift_appeal for card in await _cards()] == [0.7] * 3
+
+
+async def test_cards_a_walk_left_unrated_are_rated_later(monkeypatch) -> None:
+    camping = _titled(await _synced(), "Туризм и отдых на природе")
+    await walk.collect(FakeKaspiCatalog(full_pages=0), section=camping)
+    asked: list[list[str]] = []
+    _jev(monkeypatch, lambda title: 0.6, asked)
+
+    run = await walk.rate_cards()
+
+    assert (run.asked, run.answered) == (3, 3)
+    assert len(asked) == 1 and all(isinstance(title, str) and title for title in asked[0])
+    assert [card.gift_appeal for card in await _cards()] == [0.6] * 3
+
+
+async def test_a_jev_that_failed_once_is_not_asked_again_in_the_same_walk(monkeypatch) -> None:
+    sections = await _synced()
+    for title in ("Удилища, катушки, леска", "Прикормки для рыбалки", "Жерлицы"):
+        await _set_priority(_titled(sections, title), 3)
+    asked: list[dict] = []
+
+    async def away(state, questions):
+        asked.append(state)
+        raise LlmError("Jev timed out")
+
+    monkeypatch.setattr(gift_appeal, "system_one", away)
+
+    result = await walk.collect(FakeKaspiCatalog(full_pages=0), min_priority=3)
+
+    assert [(w.cards, w.unrated) for w in result.walked] == [(3, 3)] * 3
+    assert len(asked) == 1

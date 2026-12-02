@@ -42,6 +42,17 @@ LEFT_OUT = (
     "«{title}»: приоритет 0, раздел не обходится. "
     'Включить: buysmarter gifts sections set "{title}" 2.'
 )
+UNRATED = (
+    "Без подарочности: {cards} (Jev не ответил), эти карточки идут в порядке популярности. "
+    "Дооценить: buysmarter gifts rate."
+)
+RATED = "Jev оценил разделов: {sections} из {asked_sections}, карточек: {cards} из {asked_cards}."
+BY_PRIORITY = "Разделов с автоматическим приоритетом: {counts}."
+JEV_DOWN = (
+    "Jev не ответил: приоритеты разделов и подарочность карточек остались прежними. "
+    "Проверка: buysmarter doctor."
+)
+NO_TREE = "Дерево разделов ещё не прочитано. Сначала: buysmarter gifts sections."
 AUTO = "auto"
 
 gifts_app = typer.Typer(
@@ -235,6 +246,9 @@ def collect(
         ),
         soft_wrap=True,
     )
+    unrated = sum(w.unrated for w in result.walked)
+    if unrated:
+        console.print(f"[yellow]{escape(UNRATED.format(cards=unrated))}[/yellow]", soft_wrap=True)
     if only and not (result.walked or result.fresh or result.stopped_at):
         console.print(
             f"[yellow]{escape(LEFT_OUT.format(title=only.title))}[/yellow]", soft_wrap=True
@@ -243,3 +257,36 @@ def collect(
         text = STOPPED.format(error=result.error, title=result.stopped_at)
         console.print(f"[red]{escape(text)}[/red]", soft_wrap=True)
         raise typer.Exit(1)
+
+
+@gifts_app.command()
+def rate() -> None:
+    """Ask Jev again: the automatic priority of every section, gift appeal of the unrated cards."""
+
+    async def run() -> tuple[walk.JevRun, walk.JevRun, list[CatalogSection]]:
+        sections = await walk.rate_sections()
+        # Jev answered for no section: it is away, the cards would only wait for its timeout.
+        away = sections.asked and not sections.answered
+        cards = walk.JevRun() if away else await walk.rate_cards()
+        async with async_session() as session:
+            return sections, cards, await repo.list_sections(session, walk.SOURCE)
+
+    sections, cards, rows = asyncio.run(run())
+    if not rows:
+        console.print(f"[yellow]{escape(NO_TREE)}[/yellow]", soft_wrap=True)
+        raise typer.Exit(1)
+    if not sections.answered + cards.answered:
+        console.print(f"[red]{escape(JEV_DOWN)}[/red]", soft_wrap=True)
+        raise typer.Exit(1)
+    text = RATED.format(
+        sections=sections.answered,
+        asked_sections=sections.asked,
+        cards=cards.answered,
+        asked_cards=cards.asked,
+    )
+    console.print(escape(text), soft_wrap=True)
+    counts = ", ".join(
+        f"приоритет {p} — {sum(s.auto_priority == p for s in rows)}"
+        for p in sorted(walk.PAGES_BY_PRIORITY, reverse=True)
+    )
+    console.print(escape(BY_PRIORITY.format(counts=counts)), soft_wrap=True)
