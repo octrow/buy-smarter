@@ -1,10 +1,12 @@
-"""``buysmarter gifts``: the gift showcase — catalog sections, their priorities, the catalog walk.
+"""``buysmarter gifts``: the gift showcase — catalog sections, their priorities, the catalog walk,
+the showcase of cards, gift marks and the shortlist.
 
 The texts and the rows are here for the app's «Подарки» screen to take, so both entry points say
-the same about the same store. The work is ``services/catalog_walk``.
+the same about the same store. The work is ``services/catalog_walk`` and ``services/showcase``.
 """
 
 import asyncio
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -15,7 +17,9 @@ from buysmarter.cli.console import console
 from buysmarter.db import repo
 from buysmarter.db.base import async_session
 from buysmarter.db.models import CatalogSection
+from buysmarter.i18n import kzt
 from buysmarter.services import catalog_walk as walk
+from buysmarter.services import showcase
 
 HEADERS = ("Раздел", "Товаров", "Приоритет", "Страниц", "Собран")
 PLAN = "Разделов для обхода: {sections} (порог спуска {threshold}), запросов до {requests}."
@@ -54,6 +58,31 @@ JEV_DOWN = (
 )
 NO_TREE = "Дерево разделов ещё не прочитано. Сначала: buysmarter gifts sections."
 AUTO = "auto"
+CARD_HEADERS = ("№", "Карточка", "Цена", "Раздел", "Подарочность", "Балл", "Доставка", "Цена от")
+NO_VALUE = "—"
+PAGE_SIZE = 30  # cards on one page of `gifts list`
+SHOWN = "Показано {shown} из {total}."
+NEXT_PAGE = " Дальше: --page {page}."
+NO_CARDS = "Карточек под эти условия нет. Собрать: buysmarter gifts collect."
+MARK_OR_UNMARKED = "Либо --mark, либо --unmarked: карточка без балла не проходит ни под один балл."
+BAD_CARDS = "Номера карточек — числа через запятую, как в первой колонке buysmarter gifts list."
+NO_SUCH_CARDS = (
+    "Карточек с номерами {ids} нет, балл не поставлен ни одной. Номера: buysmarter gifts list."
+)
+MARKED = "Балл {mark}: {titles}."
+EMPTY_SHORTLIST = (
+    "В шорт-листе пусто: в него попадают карточки с баллом 1 и выше (buysmarter gifts mark)."
+)
+CHECKED = "Проверено карточек: {checked}, изменений: {changes}."
+REFRESH_STOPPED = (
+    "Kaspi не ответил ({error}): проверено {checked} из {total}. "
+    "Проверенное сохранено, повторный запуск начнёт с остальных."
+)
+CHANGE_GONE = "«{title}»: нет в продаже"
+CHANGE_BACK = "«{title}»: снова в продаже, {price}"
+CHANGE = "«{title}»: {changes}"
+CHANGE_DELIVERY = "доставка {old} → {new}"
+EXPORTED = "Шорт-лист: карточек {cards}."
 
 gifts_app = typer.Typer(
     help="Gift showcase: walk Kaspi's catalog sections under a price cap.", no_args_is_help=True
@@ -290,3 +319,179 @@ def rate() -> None:
         for p in sorted(walk.PAGES_BY_PRIORITY, reverse=True)
     )
     console.print(escape(BY_PRIORITY.format(counts=counts)), soft_wrap=True)
+
+
+def card_rows(cards: list[showcase.ShowcaseCard]) -> list[list[str]]:
+    """The showcase's rows under ``CARD_HEADERS``; the card's number is what `gifts mark` takes."""
+    return [
+        [
+            str(card.id),
+            card.title,
+            kzt(card.price),
+            card.section,
+            NO_VALUE if card.gift_appeal is None else f"{card.gift_appeal:.2f}",
+            NO_VALUE if card.gift_mark is None else str(card.gift_mark),
+            card.delivery_text,
+            card.collected,
+        ]
+        for card in cards
+    ]
+
+
+def change_line(change: showcase.CardChange) -> str:
+    """One changed shortlist card in a line: the price, the delivery date, or that it is gone."""
+    if change.new_price is None:
+        return CHANGE_GONE.format(title=change.title)
+    if change.back:
+        return CHANGE_BACK.format(title=change.title, price=kzt(change.new_price))
+    parts = []
+    if change.new_price != change.old_price:
+        parts.append(f"{kzt(change.old_price)} → {kzt(change.new_price)}")
+    if change.new_delivery_date != change.old_delivery_date:
+        parts.append(
+            CHANGE_DELIVERY.format(
+                old=change.old_delivery_date, new=change.new_delivery_date or NO_VALUE
+            )
+        )
+    return CHANGE.format(title=change.title, changes=", ".join(parts))
+
+
+def _warn(text: str, style: str = "yellow") -> None:
+    console.print(f"[{style}]{escape(text)}[/{style}]", soft_wrap=True)
+
+
+async def _stored_sections() -> list[CatalogSection]:
+    async with async_session() as session:
+        return await repo.list_sections(session, walk.SOURCE)
+
+
+@gifts_app.command("list")
+def list_cards(
+    section: Annotated[
+        str,
+        typer.Option(
+            "--section", help="Only this section and the ones under it: title, path or code."
+        ),
+    ] = "",
+    cap: Annotated[
+        int | None, typer.Option("--cap", min=1, help="Only cards at this price in KZT or under.")
+    ] = None,
+    mark: Annotated[
+        int | None,
+        typer.Option("--mark", min=0, max=3, help="Only cards with this gift mark and up."),
+    ] = None,
+    unmarked: Annotated[
+        bool, typer.Option("--unmarked", help="Only cards you have not marked yet.")
+    ] = False,
+    limit: Annotated[int, typer.Option("--limit", min=1, help="Cards on a page.")] = PAGE_SIZE,
+    page: Annotated[int, typer.Option("--page", min=1, help="Which page to show.")] = 1,
+) -> None:
+    """Show the showcase: the collected cards, the highest gift appeal first."""
+    if unmarked and mark is not None:
+        _warn(MARK_OR_UNMARKED)
+        raise typer.Exit(1)
+    only = None
+    if section:
+        stored = asyncio.run(_stored_sections())
+        if not stored:
+            _warn(NO_TREE)
+            raise typer.Exit(1)
+        only = _pick(stored, section)
+    cards, total = asyncio.run(
+        showcase.list_cards(
+            section=only,
+            cap=cap,
+            mark=mark,
+            unmarked=unmarked,
+            limit=limit,
+            offset=(page - 1) * limit,
+        )
+    )
+    if not total:
+        _warn(NO_CARDS)
+        raise typer.Exit(1)
+    table = Table(*CARD_HEADERS, header_style="bold")
+    for card, row in zip(cards, card_rows(cards), strict=True):
+        number, title, *rest = map(escape, row)
+        table.add_row(number, f"[link={card.url}]{title}[/link]", *rest)
+    console.print(table)
+    text = SHOWN.format(shown=len(cards), total=total)
+    if page * limit < total:
+        text += NEXT_PAGE.format(page=page + 1)
+    console.print(escape(text), soft_wrap=True)
+
+
+@gifts_app.command()
+def mark(
+    cards: Annotated[
+        str, typer.Argument(help="Card numbers from `gifts list`, comma-separated: 14,15,16.")
+    ],
+    value: Annotated[
+        int,
+        typer.Argument(metavar="MARK", min=0, max=3, help="Your gift mark: 0 (no) to 3 (take it)."),
+    ],
+) -> None:
+    """Give cards your gift mark; 1 and up puts a card on the shortlist."""
+    try:
+        card_ids = [int(part) for part in cards.split(",")]
+    except ValueError as exc:
+        _warn(BAD_CARDS)
+        raise typer.Exit(1) from exc
+    try:
+        marked = asyncio.run(showcase.mark_cards(card_ids, value))
+    except showcase.UnknownCards as exc:
+        _warn(NO_SUCH_CARDS.format(ids=", ".join(map(str, exc.card_ids))))
+        raise typer.Exit(1) from exc
+    titles = ", ".join(f"«{card.title}»" for card in marked)
+    console.print(escape(MARKED.format(mark=value, titles=titles)), soft_wrap=True)
+
+
+def _refresh() -> showcase.ShortlistRefresh:
+    """Check the shortlist at Kaspi and say what changed and whether Kaspi stopped it."""
+
+    async def run() -> showcase.ShortlistRefresh:
+        async with walk.kaspi_client() as client:
+            return await showcase.refresh_shortlist(client)
+
+    result = asyncio.run(run())
+    if result.total:
+        text = CHECKED.format(checked=result.checked, changes=len(result.changes))
+        console.print(escape(text), soft_wrap=True)
+    for change in result.changes:
+        console.print(escape(change_line(change)), soft_wrap=True)
+    if result.error:
+        text = REFRESH_STOPPED.format(**result.model_dump(include={"error", "checked", "total"}))
+        _warn(text, "red")
+    return result
+
+
+@gifts_app.command()
+def refresh() -> None:
+    """Check the shortlist's prices and delivery dates at Kaspi; list what changed."""
+    result = _refresh()
+    if not result.total:
+        _warn(EMPTY_SHORTLIST)
+    if result.error or not result.total:
+        raise typer.Exit(1)
+
+
+@gifts_app.command()
+def export(
+    out: Annotated[
+        Path, typer.Option("--out", file_okay=False, help="The folder for the two files.")
+    ] = Path(),
+    check: Annotated[
+        bool,
+        typer.Option("--refresh/--no-refresh", help="Check the prices at Kaspi before writing."),
+    ] = True,
+) -> None:
+    """Write the shortlist as CSV and Markdown: title, price, link, mark, date, delivery."""
+    if check:
+        _refresh()  # Kaspi away: said above, the stored shortlist is written all the same
+    exported = asyncio.run(showcase.export_shortlist(out))
+    if exported is None:
+        _warn(EMPTY_SHORTLIST)
+        raise typer.Exit(1)
+    console.print(escape(EXPORTED.format(cards=exported.cards)), soft_wrap=True)
+    for path in (exported.csv, exported.markdown):
+        console.print(escape(str(path)), soft_wrap=True)

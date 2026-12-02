@@ -5,11 +5,11 @@ Input products/offers/reviews are the raw source-shaped Pydantic models from
 ``market_sources.base`` (or any object exposing the same attributes).
 """
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buysmarter.db.base import utcnow
@@ -510,7 +510,84 @@ async def save_card(
     card.position = position
     card.price = price
     card.delivery = delivery
+    card.delivery_date = None  # a catalog card carries the term, not the date
+    card.in_stock = True
     card.image_urls = list(raw.image_urls)
     card.collected_at = utcnow()
     await session.commit()
     return card
+
+
+async def list_cards(
+    session: AsyncSession,
+    *,
+    card_ids: Collection[int] | None = None,
+    section_ids: Collection[int] | None = None,
+    cap: int | None = None,
+    mark: int | None = None,
+    unmarked: bool = False,
+    limit: int | None = None,
+    offset: int = 0,
+) -> tuple[list[tuple[Card, Product, CatalogSection]], int]:
+    """The showcase: cards with their product and section, and how many fit the filters in all.
+
+    The highest gift appeal first, the cards without one last, in the popular order. ``mark`` is
+    the lowest gift mark to show; ``unmarked`` shows only the cards the user has not marked.
+    """
+    where: list[ColumnElement[bool]] = []
+    if card_ids is not None:
+        where.append(Card.id.in_(card_ids))
+    if section_ids is not None:
+        where.append(Card.section_id.in_(section_ids))
+    if cap is not None:
+        where.append(Card.price <= cap)
+    if unmarked:
+        where.append(Card.gift_mark.is_(None))
+    elif mark is not None:
+        where.append(Card.gift_mark >= mark)
+    total = await session.scalar(select(func.count(Card.id)).where(*where)) or 0
+    stmt = (
+        select(Card, Product, CatalogSection)
+        .join(Product, Product.id == Card.product_id)
+        .join(CatalogSection, CatalogSection.id == Card.section_id)
+        .where(*where)
+        .order_by(Card.gift_appeal.desc().nulls_last(), Card.position, Card.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [(row[0], row[1], row[2]) for row in (await session.execute(stmt)).all()], total
+
+
+async def set_gift_marks(session: AsyncSession, card_ids: Collection[int], mark: int) -> None:
+    """Write the user's gift mark on the cards."""
+    await session.execute(update(Card).where(Card.id.in_(card_ids)).values(gift_mark=mark))
+    await session.commit()
+
+
+async def save_card_check(
+    session: AsyncSession,
+    card_id: int,
+    *,
+    price: int | None,
+    offer_count: int = 0,
+    delivery: str | None = None,
+    delivery_date: str | None = None,
+) -> None:
+    """Write what a shortlist refresh read about a card, with a price snapshot.
+
+    ``price`` is the cheapest seller's; ``None`` means nobody sells the product: the card goes
+    out of stock and keeps the price and delivery it had.
+    """
+    card = await session.get(Card, card_id)
+    if card is None:
+        return
+    card.in_stock = price is not None
+    card.collected_at = utcnow()
+    if price is not None:
+        card.price = price
+        card.delivery = delivery
+        card.delivery_date = delivery_date
+        session.add(
+            PriceSnapshot(product_id=card.product_id, min_price=price, offer_count=offer_count)
+        )
+    await session.commit()

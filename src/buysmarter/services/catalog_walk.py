@@ -106,7 +106,7 @@ class WalkResult(BaseModel):
     error: str | None = None
 
 
-async def _answer(request: Awaitable[Any]) -> Any:
+async def read_answer(request: Awaitable[Any]) -> Any:
     """The decoded answer; a 200 that is not JSON (an anti-bot or redirect page) stops the walk."""
     try:
         return await request
@@ -221,13 +221,13 @@ async def load_sections(
         sections = await repo.list_sections(session, SOURCE)
     if sections and not refresh:
         return sections
-    root = await _answer(client.search("", budget=cap - 1))
+    root = await read_answer(client.search("", budget=cap - 1))
     tops = [n for n in parse_tree(root) if n.level == 1]
     if not tops:
         raise UnexpectedAnswer("no catalog sections in the answer")
     nodes: dict[str, SectionNode] = {}
     for top in tops:
-        payload = await _answer(client.search("", budget=cap - 1, filters=top.code))
+        payload = await read_answer(client.search("", budget=cap - 1, filters=top.code))
         nodes.update((n.code, n) for n in parse_tree(payload) or [top])
     async with async_session() as session:
         await repo.upsert_sections(session, SOURCE, nodes.values())
@@ -357,7 +357,7 @@ async def _section_page(
         referer=f"{BASE_URL}/shop/search/",
         headers={"x-ks-city": client.city, "cookie": f"kaspi.storefront.cookie.city={client.city}"},
     )
-    payload = await _answer(request)
+    payload = await read_answer(request)
     cards = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(cards, list):
         raise UnexpectedAnswer(f"no list of cards for {code}, page {page}")

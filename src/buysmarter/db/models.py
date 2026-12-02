@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Float,
     ForeignKey,
@@ -19,6 +20,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -182,8 +184,11 @@ class Card(Base):
     """A product as a catalog walk found it: its section, place in the popular order and price.
 
     One card per product. A later walk updates everything but ``gift_appeal`` (the assistant's
-    estimate) and ``gift_mark`` (the user's 0-3). A card collected before its section's
-    ``collected_at`` was not in that section's last walk: its price and place are from an older one.
+    estimate) and ``gift_mark`` (the user's 0-3). ``collected_at`` is when the price was last
+    read, by a walk or by a shortlist refresh: a card that dropped out of its section's walk
+    keeps an older date. ``delivery`` is Kaspi's term code (``EXPRESS``); ``delivery_date`` (ISO)
+    and ``in_stock`` come from a shortlist refresh, and a walk that meets the card again resets
+    them.
     """
 
     __tablename__ = "cards"
@@ -200,6 +205,8 @@ class Card(Base):
     position: Mapped[int] = mapped_column(Integer)
     price: Mapped[int] = mapped_column(Integer)
     delivery: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    delivery_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    in_stock: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     image_urls: Mapped[list[str]] = mapped_column(JsonType)
     gift_appeal: Mapped[float | None] = mapped_column(Float, nullable=True)
     gift_mark: Mapped[int | None] = mapped_column(Integer, nullable=True)

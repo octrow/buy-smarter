@@ -1,0 +1,317 @@
+"""Showcase and shortlist: browse the collected cards, give gift marks, check the shortlist again.
+
+The cards come from a catalog walk (``services/catalog_walk``). Nothing here is ranked or hidden:
+the showcase is ordered by gift appeal, and the shortlist is the cards the user marked 1 or more.
+Terms (Showcase, Card, Gift appeal, Gift mark, Shortlist): CONTEXT.md.
+"""
+
+import csv
+import io
+import logging
+import re
+from collections.abc import Collection
+from datetime import datetime
+from pathlib import Path
+
+import httpx
+from market_sources.base import RawOffer
+from market_sources.kaspi.client import KaspiClient
+from market_sources.kaspi.parse import parse_offers
+from pydantic import BaseModel, Field
+
+from buysmarter.db import repo
+from buysmarter.db.base import async_session, utcnow
+from buysmarter.db.models import Card, CatalogSection, Product
+from buysmarter.i18n import kzt
+from buysmarter.services import catalog_walk as walk
+
+logger = logging.getLogger(__name__)
+
+SHORTLIST_MARK = 1  # the lowest gift mark of the shortlist
+MARKS = (0, 1, 2, 3)
+DATE_FORMAT = "%Y-%m-%d"
+OUT_OF_STOCK = "нет в продаже"
+UNKNOWN = "—"
+FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+# Kaspi's delivery term codes as a catalog card carries them (seen live 2026-12-02); a code not
+# here is shown as it is.
+DELIVERY_TERMS = {
+    "EXPRESS": "экспресс",
+    "TOMORROW": "завтра",
+    "TILL_2_DAYS": "до 2 дней",
+    "TILL_5_DAYS": "до 5 дней",
+    "TILL_7_DAYS": "до 7 дней",
+    "OTHER": "иной срок",
+}
+EXPORT_STEM = "gifts-shortlist-{date}"
+EXPORT_TITLE = "# Шорт-лист подарков, {date}"
+CSV_HEADERS = ("Название", "Цена", "Ссылка", "Балл", "Дата сбора", "Доставка")
+MARKDOWN_HEADERS = ("Балл", "Карточка", "Цена", "Доставка", "Дата сбора")
+
+
+class ShowcaseCard(BaseModel):
+    """A card as the showcase shows it; ``product_code`` is the marketplace's own product id."""
+
+    id: int
+    product_code: str
+    title: str
+    url: str
+    price: int
+    section: str
+    gift_appeal: float | None
+    gift_mark: int | None
+    delivery: str | None
+    delivery_date: str | None
+    in_stock: bool
+    collected_at: datetime
+    image_urls: list[str]
+
+    @property
+    def delivery_text(self) -> str:
+        """The cheapest seller's delivery date a refresh read, else the term the walk saw."""
+        if not self.in_stock:
+            return OUT_OF_STOCK
+        if self.delivery_date or not self.delivery:
+            return self.delivery_date or UNKNOWN
+        return DELIVERY_TERMS.get(self.delivery, self.delivery)
+
+    @property
+    def collected(self) -> str:
+        """The day the price was last read, by the user's clock, as the export's own date."""
+        return self.collected_at.astimezone().strftime(DATE_FORMAT)
+
+
+class UnknownCards(Exception):
+    """A gift mark was asked for cards the showcase does not hold; nothing was written."""
+
+    def __init__(self, card_ids: list[int]) -> None:
+        super().__init__(f"no cards {card_ids}")
+        self.card_ids = card_ids
+
+
+class CardChange(BaseModel):
+    """What a refresh found different about a shortlist card.
+
+    ``new_price`` is ``None`` when nobody sells it any more; ``back`` when it is sold again.
+    """
+
+    title: str
+    old_price: int
+    new_price: int | None
+    back: bool = False
+    old_delivery_date: str | None = None
+    new_delivery_date: str | None = None
+
+
+class ShortlistRefresh(BaseModel):
+    """A refresh's outcome; ``error`` says why Kaspi stopped it before all ``total`` cards."""
+
+    total: int = 0
+    checked: int = 0
+    changes: list[CardChange] = Field(default_factory=list)
+    error: str | None = None
+
+
+class ShortlistExport(BaseModel):
+    """The two files of an export and how many cards each holds."""
+
+    cards: int
+    csv: Path
+    markdown: Path
+
+
+def _shown(card: Card, product: Product, section: CatalogSection) -> ShowcaseCard:
+    return ShowcaseCard(
+        id=card.id,
+        product_code=product.source_product_id,
+        title=product.title,
+        url=product.url,
+        price=card.price,
+        section=section.title,
+        gift_appeal=card.gift_appeal,
+        gift_mark=card.gift_mark,
+        delivery=card.delivery,
+        delivery_date=card.delivery_date,
+        in_stock=card.in_stock,
+        collected_at=card.collected_at,
+        image_urls=list(card.image_urls),
+    )
+
+
+async def list_cards(
+    *,
+    section: CatalogSection | None = None,
+    cap: int | None = None,
+    mark: int | None = None,
+    unmarked: bool = False,
+    limit: int | None = None,
+    offset: int = 0,
+) -> tuple[list[ShowcaseCard], int]:
+    """A page of the showcase, the highest gift appeal first, and how many cards fit in all.
+
+    ``section`` also covers the sections under it; ``cap`` is the highest price; ``mark`` the
+    lowest gift mark; ``unmarked`` leaves only the cards the user has not marked.
+    """
+    async with async_session() as session:
+        section_ids = None
+        if section is not None:
+            depth = len(section.path)
+            section_ids = [
+                s.id
+                for s in await repo.list_sections(session, section.source)
+                if s.path[:depth] == section.path
+            ]
+        rows, total = await repo.list_cards(
+            session,
+            section_ids=section_ids,
+            cap=cap,
+            mark=mark,
+            unmarked=unmarked,
+            limit=limit,
+            offset=offset,
+        )
+    return [_shown(*row) for row in rows], total
+
+
+async def mark_cards(card_ids: Collection[int], mark: int) -> list[ShowcaseCard]:
+    """Give the cards the user's gift mark; an unknown card id writes nothing at all."""
+    async with async_session() as session:
+        rows, _ = await repo.list_cards(session, card_ids=card_ids)
+        unknown = sorted(set(card_ids) - {card.id for card, _, _ in rows})
+        if unknown:
+            raise UnknownCards(unknown)
+        await repo.set_gift_marks(session, card_ids, mark)
+    return [_shown(*row).model_copy(update={"gift_mark": mark}) for row in rows]
+
+
+async def _sellers(client: KaspiClient, product_code: str) -> list[RawOffer]:
+    """The product's sellers now; none when Kaspi no longer knows the product (404).
+
+    An answer without a list of sellers stops the refresh like a refusal: an anti-bot page read
+    as "nobody sells it" would put the whole shortlist out of stock.
+    """
+    try:
+        payload = await walk.read_answer(client.offers(product_code))
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code != httpx.codes.NOT_FOUND:
+            raise
+        return []
+    offers = payload.get("offers") if isinstance(payload, dict) else None
+    if not isinstance(offers, list):
+        raise walk.UnexpectedAnswer(f"no list of sellers for {product_code}")
+    try:
+        read = parse_offers({"offers": [o for o in offers if isinstance(o, dict)]}, product_code)
+    except (ValueError, TypeError) as exc:  # a seller the parser cannot read
+        raise walk.UnexpectedAnswer(f"unreadable seller for {product_code}") from exc
+    return [offer for offer in read if offer.price > 0]
+
+
+def _change(card: ShowcaseCard, best: RawOffer | None) -> CardChange | None:
+    """What differs between the stored card and its cheapest seller now, if anything."""
+    if best is None:
+        gone = CardChange(title=card.title, old_price=card.price, new_price=None)
+        return gone if card.in_stock else None
+    # The first date read is not a change: a walk stores the term, not the date.
+    new_date = bool(card.delivery_date) and best.delivery_date != card.delivery_date
+    if card.in_stock and int(best.price) == card.price and not new_date:
+        return None
+    return CardChange(
+        title=card.title,
+        old_price=card.price,
+        new_price=int(best.price),
+        back=not card.in_stock,
+        old_delivery_date=card.delivery_date if new_date else None,
+        new_delivery_date=best.delivery_date if new_date else None,
+    )
+
+
+async def refresh_shortlist(client: KaspiClient) -> ShortlistRefresh:
+    """Ask Kaspi for every shortlist card's sellers: store the cheapest price, its delivery date
+    and a price snapshot, and list what changed.
+
+    One request a card, the cards checked longest ago first: when Kaspi refuses or the network
+    fails the refresh stops, what it checked stays, and the next one begins with the rest.
+    """
+    cards, _ = await list_cards(mark=SHORTLIST_MARK)
+    result = ShortlistRefresh(total=len(cards))
+    for card in sorted(cards, key=lambda c: c.collected_at):
+        try:
+            sellers = await _sellers(client, card.product_code)
+        except walk.WALK_ERRORS as exc:
+            logger.warning("Shortlist refresh stopped at %r: %r", card.product_code, exc)
+            result.error = walk.failure(exc)
+            break
+        best = min(sellers, key=lambda offer: offer.price, default=None)
+        async with async_session() as session:
+            await repo.save_card_check(
+                session,
+                card.id,
+                price=int(best.price) if best else None,
+                offer_count=len(sellers),
+                delivery=best.delivery if best else None,
+                delivery_date=best.delivery_date if best else None,
+            )
+        result.checked += 1
+        change = _change(card, best)
+        if change is not None:
+            result.changes.append(change)
+    return result
+
+
+def shortlist_csv(cards: list[ShowcaseCard]) -> str:
+    """The shortlist as a table for a spreadsheet: the price is a bare number."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(CSV_HEADERS)
+    for card in cards:
+        # A seller writes the title: one that begins like a formula must stay text in a sheet.
+        title = "'" + card.title if card.title.startswith(FORMULA_STARTS) else card.title
+        writer.writerow(
+            [title, card.price, card.url, card.gift_mark, card.collected, card.delivery_text]
+        )
+    return out.getvalue()
+
+
+def _cell(text: str) -> str:
+    """Text safe inside a Markdown table cell and a link's text."""
+    return re.sub(r"[|\[\]]", r"\\\g<0>", text.replace("\n", " "))
+
+
+def shortlist_markdown(cards: list[ShowcaseCard], date: str) -> str:
+    """The shortlist as a Markdown table; a card's title is the link to it."""
+    lines = [
+        EXPORT_TITLE.format(date=date),
+        "",
+        "| " + " | ".join(MARKDOWN_HEADERS) + " |",
+        "|" + "---|" * len(MARKDOWN_HEADERS),
+    ]
+    for card in cards:
+        cells = (
+            str(card.gift_mark),
+            f"[{_cell(card.title)}]({card.url})",
+            kzt(card.price),
+            card.delivery_text,
+            card.collected,
+        )
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines) + "\n"
+
+
+async def export_shortlist(directory: Path) -> ShortlistExport | None:
+    """Write the shortlist into ``directory`` as CSV and Markdown, the highest gift mark first.
+
+    The stored values go out as they are: refresh first for today's prices. ``None`` (and no
+    file) when no card has a gift mark of 1 or more. A later export of the same day replaces
+    the files.
+    """
+    cards, _ = await list_cards(mark=SHORTLIST_MARK)
+    if not cards:
+        return None
+    cards = sorted(cards, key=lambda card: -(card.gift_mark or 0))  # stable: gift appeal within
+    date = utcnow().astimezone().strftime(DATE_FORMAT)
+    directory.mkdir(parents=True, exist_ok=True)
+    stem = directory / EXPORT_STEM.format(date=date)
+    table, page = stem.with_suffix(".csv"), stem.with_suffix(".md")
+    table.write_text(shortlist_csv(cards), encoding="utf-8", newline="")
+    page.write_text(shortlist_markdown(cards, date), encoding="utf-8")
+    return ShortlistExport(cards=len(cards), csv=table, markdown=page)

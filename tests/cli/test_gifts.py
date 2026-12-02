@@ -1,4 +1,4 @@
-"""``buysmarter gifts sections`` and ``gifts collect``; Kaspi replays saved responses."""
+"""``buysmarter gifts`` commands; Kaspi replays saved responses."""
 
 from contextlib import asynccontextmanager
 
@@ -26,7 +26,8 @@ def kaspi(monkeypatch) -> FakeKaspiCatalog:
 
 
 def _run(*args: str, code: int = 0) -> str:
-    result = runner.invoke(main.app, ["gifts", *args])
+    # Wide enough for the showcase table to keep a card's title on one line.
+    result = runner.invoke(main.app, ["gifts", *args], env={"COLUMNS": "200"})
     assert result.exit_code == code, result.output
     return " ".join(result.output.split())
 
@@ -103,3 +104,78 @@ def test_rate_asks_jev_about_sections_and_unrated_cards(kaspi, monkeypatch) -> N
 
 def test_rate_without_a_stored_tree_says_to_read_it_first(kaspi) -> None:
     assert "Сначала: buysmarter gifts sections" in _run("rate", code=1)
+
+
+FLASHLIGHT = "ультрафиолетовый 3в1"  # the top of the popular order, 1 600 ₸, card 1
+FLASHLIGHT_ID = "1162648960"
+
+
+def test_list_shows_the_showcase_by_pages_and_says_how_to_go_on(kaspi) -> None:
+    assert "buysmarter gifts collect" in _run("list", code=1)  # nothing is collected yet
+    assert "buysmarter gifts sections" in _run("list", "--section", "туризм", code=1)  # no tree
+    _run("collect", CAMPING)
+
+    out = _run("list", "--limit", "5")
+
+    assert FLASHLIGHT in out and "1 600" in out and "экспресс" in out
+    assert "Показано 5 из 15. Дальше: --page 2." in out
+    assert "Показано 5 из 15." in _run("list", "--limit", "5", "--page", "3")
+    assert "Показано 15 из 15." in _run("list", "--section", "спорт, туризм")
+    assert "уточните" in _run("list", "--section", "туризм", code=1)
+    assert "--mark" in _run("list", "--unmarked", "--mark", "1", code=1)
+
+
+def test_mark_gives_cards_a_gift_mark_and_list_filters_by_it(kaspi) -> None:
+    _run("collect", CAMPING)
+
+    assert f"Балл 3: «{FLASHLIGHT}»" in _run("mark", "1,2", "3")
+
+    assert "Показано 2 из 2." in _run("list", "--mark", "1")
+    assert "Показано 13 из 13." in _run("list", "--unmarked")
+    assert "с номерами 99 нет" in _run("mark", "1,99", "0", code=1)
+    assert "через запятую" in _run("mark", "первая", "1", code=1)
+    assert "Показано 2 из 2." in _run("list", "--mark", "3")  # the refused 0 touched no card
+
+
+def test_refresh_checks_the_shortlist_and_lists_what_changed(kaspi) -> None:
+    _run("collect", CAMPING)
+    assert "В шорт-листе пусто" in _run("refresh", code=1)
+    _run("mark", "1,2", "2")
+    kaspi.offer_prices[FLASHLIGHT_ID] = 1_200
+
+    out = _run("refresh")
+
+    assert "Проверено карточек: 2, изменений: 1." in out
+    assert f"«{FLASHLIGHT}»: 1 600 ₸ → 1 200 ₸" in out
+    kaspi.offer_prices[FLASHLIGHT_ID] = None
+    assert f"«{FLASHLIGHT}»: нет в продаже" in _run("refresh")
+    assert "нет в продаже" in _run("list", "--mark", "1")
+    kaspi.offer_prices[FLASHLIGHT_ID] = 1_300
+    assert f"«{FLASHLIGHT}»: снова в продаже, 1 300 ₸" in _run("refresh")
+    kaspi.fail_on = "offers"
+    assert "Kaspi не ответил (HTTP 429): проверено 0 из 2" in _run("refresh", code=1)
+
+
+def test_export_checks_the_prices_then_writes_the_shortlist_as_csv_and_markdown(
+    kaspi, tmp_path
+) -> None:
+    _run("collect", CAMPING)
+    assert "В шорт-листе пусто" in _run("export", "--out", str(tmp_path), code=1)
+    _run("mark", "1", "3")
+    _run("mark", "2", "0")
+    kaspi.offer_prices[FLASHLIGHT_ID] = 1_200
+
+    out = _run("export", "--out", str(tmp_path))
+
+    assert "1 600 ₸ → 1 200 ₸" in out and "Шорт-лист: карточек 1." in out
+    (table,) = tmp_path.glob("*.csv")
+    (page,) = tmp_path.glob("*.md")
+    assert table.name in out and page.name in out
+    assert f"{FLASHLIGHT},1200," in table.read_text(encoding="utf-8")
+    assert FLASHLIGHT in page.read_text(encoding="utf-8")
+    assert kaspi.offer_calls == [FLASHLIGHT_ID]
+
+    _run("export", "--out", str(tmp_path), "--no-refresh")
+    assert kaspi.offer_calls == [FLASHLIGHT_ID]
+    kaspi.fail_on = "offers"  # Kaspi is away: the stored shortlist is written all the same
+    assert "Kaspi не ответил (HTTP 429)" in _run("export", "--out", str(tmp_path))

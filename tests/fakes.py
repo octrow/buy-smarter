@@ -87,6 +87,10 @@ class FakeKaspiCatalog:
     were asked. Pages from ``full_pages`` on carry three cards, which ends a section.
     ``fail_on`` answers 429 for that section; ``reverse`` turns the popular order around;
     ``answer``, when set, is what every page of cards answers (an exception is raised).
+    ``offers`` answers a product's sellers: one seller at the card's own price, or at
+    ``offer_prices[product id]`` (``None``: no seller); ``offers_answer`` replaces every answer
+    (an exception is raised), ``fail_on = "offers"`` answers 429. ``offer_calls`` is every
+    product asked about.
     """
 
     city = "750000000"
@@ -107,6 +111,9 @@ class FakeKaspiCatalog:
             CAR_GOODS: _kaspi_sample("tree_car_goods.json"),
         }
         self.cards = _kaspi_sample("section_page.json")["data"]  # a saved `pl/results` answer
+        self.offer_prices: dict[str, float | None] = {}
+        self.offers_answer: Any = None
+        self.offer_calls: list[str] = []
 
     async def search(
         self,
@@ -138,6 +145,22 @@ class FakeKaspiCatalog:
         # A digit after the id makes every page its own twelve products.
         cards = [{**card, "id": f"{card['id']}{page}"} for card in cards]
         return {"data": cards[::-1] if self.reverse else cards, "promotedCards": None}
+
+    async def offers(self, product_id: str) -> Any:
+        """A product's sellers, in the shape of the saved `offer-view/offers` answer."""
+        self.offer_calls.append(product_id)
+        if self.fail_on == "offers":
+            response = httpx.Response(429, request=_KASPI_URL)
+            raise httpx.HTTPStatusError("429", request=_KASPI_URL, response=response)
+        if isinstance(self.offers_answer, Exception):
+            raise self.offers_answer
+        if self.offers_answer is not None:
+            return self.offers_answer
+        # A card's id is the sample's id and the digit of its page.
+        own = {card["id"]: card["unitPrice"] for card in self.cards}[product_id[:-1]]
+        price = self.offer_prices.get(product_id, own)
+        (seller,) = _kaspi_sample("offers.json")["offers"]
+        return {"offers": [] if price is None else [{**seller, "price": price}]}
 
     async def aclose(self) -> None:
         pass
