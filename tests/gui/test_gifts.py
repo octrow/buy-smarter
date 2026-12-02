@@ -28,12 +28,11 @@ CAMPING_TITLE = "Туризм и отдых на природе"
 
 
 class _Photos:
-    """Kaspi's paced HTTP for photos: a JPEG for every link; ``asked`` is every link."""
+    """The photos' HTTP: a JPEG for every link; ``asked`` is every link."""
 
     def __init__(self, photo) -> None:
         self.asked: list[str] = []
         self.jpeg = photo().read_bytes()
-        self.http = self
 
     async def get(self, url: str) -> httpx.Response:
         self.asked.append(url)
@@ -48,7 +47,7 @@ def photos(monkeypatch, photo) -> _Photos:
     async def client():
         yield fake
 
-    monkeypatch.setattr(walk, "kaspi_client", client)
+    monkeypatch.setattr(showcase, "photo_client", client)
     return fake
 
 
@@ -271,6 +270,7 @@ def test_a_walk_started_on_the_screen_fills_the_showcase_and_holds_the_shortlist
         yield fake
 
     monkeypatch.setattr(walk, "kaspi_client", client)
+    monkeypatch.setattr(showcase, "photo_client", client)
     asyncio.run(walk.load_sections(fake))
     screen = _screen(qtbot, runner)
     assert screen.status.text() == NO_CARDS

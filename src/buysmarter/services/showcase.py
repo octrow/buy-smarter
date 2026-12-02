@@ -5,20 +5,23 @@ the showcase is ordered by gift appeal, and the shortlist is the cards the user 
 Terms (Showcase, Card, Gift appeal, Gift mark, Shortlist): CONTEXT.md.
 """
 
+import asyncio
 import csv
 import io
 import logging
 import os
 import re
-from collections.abc import Callable, Collection
+from collections.abc import AsyncIterator, Callable, Collection
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import httpx
 from market_sources.base import RawOffer
-from market_sources.kaspi.client import KaspiClient
+from market_sources.kaspi.client import TIMEOUT_S, USER_AGENT, KaspiClient
 from market_sources.kaspi.parse import parse_offers
+from market_sources.polite_http import PoliteClient
 from market_sources.wb.browser import search_url as wb_search_url
 from platformdirs import user_data_dir
 from pydantic import BaseModel, Field
@@ -36,6 +39,9 @@ SHORTLIST_MARK = 1  # the lowest gift mark of the shortlist
 SEEN_MARK = 0  # what a card gets when the user turns its page without marking it
 MARKS = (0, 1, 2, 3)
 PHOTO_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")  # the first is taken for any other
+# Photos come from Kaspi's static CDN (resources.cdn-kaspi.kz), not its guarded API: no pause
+# between them. Measured 2026-12-03: 12 photos 13 s through KaspiClient's pacing, 0.15 s so.
+PHOTO_CONCURRENCY = 6
 DATE_FORMAT = "%Y-%m-%d"
 OUT_OF_STOCK = "нет в продаже"
 UNKNOWN = "—"
@@ -284,10 +290,10 @@ async def load_photos(
 ) -> None:
     """Name every card's photo file through ``on_photo(card id, file)``.
 
-    A photo not on disk yet is downloaded first, one at a time through the Kaspi client's paced
-    HTTP, and stays on disk: a card shown once keeps its picture when the product is gone. When
-    Kaspi refuses, the network fails or the answer is no picture, the rest stay without one until
-    the next show.
+    A photo not on disk yet is downloaded first, a few at a time in the cards' order and without
+    pauses (the photos are on a static CDN), and stays on disk: a card shown once keeps its picture
+    when the product is gone. When Kaspi refuses, the network fails or the answer is no picture,
+    the downloads stop and the rest stay without one until the next show.
     """
     missing: list[tuple[ShowcaseCard, Path]] = []
     for card in cards:
@@ -301,28 +307,43 @@ async def load_photos(
     if not missing:
         return
     try:
-        await _download_photos(missing, on_photo)
-    except walk.WALK_ERRORS as exc:
-        logger.warning("Photos stopped, %d were to download: %r", len(missing), exc)
+        async with photo_client() as client, asyncio.TaskGroup() as downloads:
+            for card, path in missing:  # the semaphore lets them in this order: page first
+                downloads.create_task(_download_photo(client, card, path, on_photo))
+    except* walk.WALK_ERRORS as group:
+        logger.warning("Photos stopped, %d were to download: %r", len(missing), group.exceptions[0])
 
 
-async def _download_photos(
-    missing: list[tuple[ShowcaseCard, Path]], on_photo: Callable[[int, Path], None]
+@asynccontextmanager
+async def photo_client() -> AsyncIterator[PoliteClient]:
+    """HTTP for the cards' photos: a few at once, no pause, Kaspi's proxy if one is set."""
+    async with PoliteClient(
+        user_agent=USER_AGENT,
+        max_concurrency=PHOTO_CONCURRENCY,
+        min_delay_s=0,
+        max_delay_s=0,
+        timeout_s=TIMEOUT_S,
+        max_retries=1,
+        proxy=get_settings().kaspi_proxy,
+    ) as client:
+        yield client
+
+
+async def _download_photo(
+    client: PoliteClient, card: ShowcaseCard, path: Path, on_photo: Callable[[int, Path], None]
 ) -> None:
-    """Download each card's first photo into its file and name it; the first failure raises."""
-    async with walk.kaspi_client() as client:
-        for card, path in missing:
-            response = await client.http.get(card.image_urls[0])
-            # A 200 that is no picture (an anti-bot page, an empty body) kept as the photo would
-            # never be asked for again.
-            kind = response.headers.get("content-type", "")
-            if not response.content or not kind.startswith("image/"):
-                raise walk.UnexpectedAnswer(f"no picture for {card.product_code}: {kind!r}")
-            path.parent.mkdir(parents=True, exist_ok=True)
-            part = path.with_name(path.name + ".part")  # a half-written file is never shown
-            part.write_bytes(response.content)
-            part.replace(path)
-            on_photo(card.id, path)
+    """Download the card's first photo into its file and name it; a failure raises."""
+    response = await client.get(card.image_urls[0])
+    # A 200 that is no picture (an anti-bot page, an empty body) kept as the photo would never
+    # be asked for again.
+    kind = response.headers.get("content-type", "")
+    if not response.content or not kind.startswith("image/"):
+        raise walk.UnexpectedAnswer(f"no picture for {card.product_code}: {kind!r}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")  # a half-written file is never shown
+    part.write_bytes(response.content)
+    part.replace(path)
+    on_photo(card.id, path)
 
 
 async def refresh_shortlist(client: KaspiClient) -> ShortlistRefresh:

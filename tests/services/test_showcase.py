@@ -249,13 +249,12 @@ async def test_a_turned_page_gives_0_to_its_unmarked_cards_and_keeps_the_marks_g
 
 
 class _Photos:
-    """Kaspi's paced HTTP for photos: ``asked`` is every link, ``fail_from`` the first refused."""
+    """The photos' HTTP: ``asked`` is every link, ``fail_from`` the first refused."""
 
     def __init__(self, fail_from: int | None = None) -> None:
         self.asked: list[str] = []
         self.fail_from = fail_from
         self.body, self.kind = b"jpeg", "image/jpeg"
-        self.http = self
 
     async def get(self, url: str) -> httpx.Response:
         request = httpx.Request("GET", url)
@@ -270,7 +269,7 @@ def _photo_client(monkeypatch: pytest.MonkeyPatch, photos: _Photos) -> None:
     async def client():
         yield photos
 
-    monkeypatch.setattr(walk, "kaspi_client", client)
+    monkeypatch.setattr(showcase, "photo_client", client)
 
 
 async def test_a_photo_is_downloaded_at_the_first_show_and_read_from_disk_after(
@@ -321,7 +320,7 @@ async def test_an_answer_that_is_no_picture_is_not_kept_as_the_photo(
 
     await showcase.load_photos(cards, shown.__setitem__)
 
-    assert not shown and len(photos.asked) == 1  # stopped at the first one
+    assert not shown  # the downloads under way stop with the first answer that is no picture
     assert not showcase.photos_dir().exists() or not list(showcase.photos_dir().iterdir())
     photos.body, photos.kind = b"jpeg", "image/jpeg"
     await showcase.load_photos(cards, shown.__setitem__)
