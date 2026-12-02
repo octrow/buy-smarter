@@ -2,10 +2,13 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 
 import httpx
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtWidgets import QApplication
 
 from buysmarter.cli import gifts as gifts_cli
 from buysmarter.db.base import async_session
@@ -279,3 +282,18 @@ def test_a_walk_started_on_the_screen_fills_the_showcase_and_holds_the_shortlist
     assert len(screen.grid.tiles) == 15 and screen.status.text() == ""
     # The keys stay in the tree: on the grid a 3 would mark a card the user is not looking at.
     assert screen.focusWidget() is screen.walk.tree
+
+
+@pytest.mark.parametrize(("key", "site"), [(Qt.Key.Key_O, "ozon.kz"), (ord("Ц"), "wildberries")])
+def test_o_and_w_open_the_current_cards_title_as_a_search_on_ozon_and_wb(
+    qtbot, runner, walked, photos, key, site
+):
+    opened: list[str] = []
+    screen = _screen(qtbot, runner, opened)
+
+    # Ц: W on the Russian layout; a Cyrillic key code is no Qt.Key, so no qtbot.keyClick.
+    press = QKeyEvent(QEvent.Type.KeyPress, int(key), Qt.KeyboardModifier.NoModifier)
+    QApplication.sendEvent(screen.grid, press)
+
+    (url,) = opened
+    assert site in url and quote(walked[0].title) in url

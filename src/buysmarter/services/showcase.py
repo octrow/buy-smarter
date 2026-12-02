@@ -13,15 +13,17 @@ import re
 from collections.abc import Callable, Collection
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
 from market_sources.base import RawOffer
 from market_sources.kaspi.client import KaspiClient
 from market_sources.kaspi.parse import parse_offers
+from market_sources.wb.browser import search_url as wb_search_url
 from platformdirs import user_data_dir
 from pydantic import BaseModel, Field
 
+from buysmarter.config import get_settings
 from buysmarter.db import repo
 from buysmarter.db.base import async_session, utcnow
 from buysmarter.db.models import Card, CatalogSection, Product
@@ -187,6 +189,25 @@ async def mark_cards(card_ids: Collection[int], mark: int) -> list[ShowcaseCard]
             raise UnknownCards(unknown)
         await repo.set_gift_marks(session, card_ids, mark)
     return [_shown(*row).model_copy(update={"gift_mark": mark}) for row in rows]
+
+
+async def get_card(card_id: int) -> ShowcaseCard:
+    """The card with this number; ``UnknownCards`` when the showcase does not hold it."""
+    async with async_session() as session:
+        rows, _ = await repo.list_cards(session, card_ids=[card_id])
+    if not rows:
+        raise UnknownCards([card_id])
+    return _shown(*rows[0])
+
+
+def same_elsewhere(title: str) -> dict[str, str]:
+    """The card's title as a search on Ozon (the configured site, ozon.kz) and WB: page links.
+
+    The user's own browser opens them: no scripted search, so WB never sees a bot from this IP,
+    and ozon.ru, which refuses the Ozon source with 403, is not asked (gift showcase task, risks).
+    """
+    ozon = f"{get_settings().ozon_base_url}/search/?text={quote(title)}"
+    return {"Ozon": ozon, "WB": wb_search_url(title)}
 
 
 async def mark_seen(card_ids: Collection[int]) -> int:

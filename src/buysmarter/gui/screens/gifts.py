@@ -60,7 +60,8 @@ logger = logging.getLogger(__name__)
 
 KEYS_HINT = (
     "Клавиши: 0–3 — балл выбранной карточки, стрелки — выбор, Enter — открыть на Kaspi, "
-    "пробел — дальше, Backspace — назад. «Дальше» ставит 0 карточкам страницы без балла."
+    "O и W — искать такое же на Ozon и WB, пробел — дальше, Backspace — назад. "
+    "«Дальше» ставит 0 карточкам страницы без балла."
 )
 SHOWN = "Карточки {first}–{last} из {total}."
 NO_SECTION = "Раздел «{term}» не найден: выберите его из списка под полем."
@@ -85,6 +86,13 @@ _TILE_FRAME_PX = 2  # the tile's border and padding together (theme: ``QFrame#gi
 _TILE_MIN_PX = _PHOTO_PX + 2 * (SPACE["md"] + _TILE_FRAME_PX)
 _MARK_KEYS = {int(Qt.Key.Key_0) + mark: mark for mark in showcase.MARKS}
 _OPEN_KEYS = (int(Qt.Key.Key_Return), int(Qt.Key.Key_Enter))
+# The site a key searches the card's title on; Щ and Ц are O and W on the Russian layout.
+_ELSEWHERE_KEYS = {
+    int(Qt.Key.Key_O): "Ozon",
+    ord("Щ"): "Ozon",
+    int(Qt.Key.Key_W): "WB",
+    ord("Ц"): "WB",
+}
 _WEB = ("https://", "http://")
 
 type OpenUrl = Callable[[str], object]
@@ -303,6 +311,9 @@ class _Grid(QWidget):
             self.select(self.current + step)
         elif key in _OPEN_KEYS:
             self.opened.emit(self.tiles[self.current].card.url)
+        elif key in _ELSEWHERE_KEYS:
+            title = self.tiles[self.current].card.title
+            self.opened.emit(showcase.same_elsewhere(title)[_ELSEWHERE_KEYS[key]])
         elif key == Qt.Key.Key_Space:
             self.turned.emit(1)
         elif key == Qt.Key.Key_Backspace:

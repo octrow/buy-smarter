@@ -71,6 +71,7 @@ NO_SUCH_CARDS = (
     "Карточек с номерами {ids} нет, балл не поставлен ни одной. Номера: buysmarter gifts list."
 )
 MARKED = "Балл {mark}: {titles}."
+NO_SUCH_CARD = "Карточки с номером {id} нет. Номера: buysmarter gifts list."
 EMPTY_SHORTLIST = "В шорт-листе пусто: в него попадают карточки с баллом 1 и выше."
 CHECKED = "Проверено карточек: {checked}, изменений: {changes}."
 REFRESH_STOPPED = (
@@ -527,6 +528,21 @@ def mark(
         raise typer.Exit(1) from exc
     titles = ", ".join(f"«{card.title}»" for card in marked)
     console.print(escape(MARKED.format(mark=value, titles=titles)), soft_wrap=True)
+
+
+@gifts_app.command()
+def same(
+    card: Annotated[int, typer.Argument(help="The card's number from `gifts list`.")],
+) -> None:
+    """Find the same on Ozon and WB: the card's title as a search there, in your browser."""
+    try:
+        found = asyncio.run(showcase.get_card(card))
+    except showcase.UnknownCards as exc:
+        _warn(NO_SUCH_CARD.format(id=card))
+        raise typer.Exit(1) from exc
+    for site, url in showcase.same_elsewhere(found.title).items():
+        console.print(f"{site}: [link={url}]{escape(url)}[/link]", soft_wrap=True)
+        typer.launch(url)
 
 
 async def check_shortlist() -> showcase.ShortlistRefresh:

@@ -1,8 +1,10 @@
 """``buysmarter gifts`` commands; Kaspi replays saved responses."""
 
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 
 import pytest
+import typer
 from tests.fakes import CAMPING, FakeKaspiCatalog, jev_scores
 from typer.testing import CliRunner
 
@@ -215,3 +217,17 @@ def test_list_seen_gives_0_to_the_unmarked_cards_of_the_page_and_keeps_a_given_m
     assert "поставлен 0 (5)" in out and "Дальше: та же команда" in out
     assert "Показано 5 из 9" in _run("list", "--unmarked", "--limit", "5")  # the next ones
     assert "Показано 1 из 1" in _run("list", "--mark", "1")  # the mark of 2 stayed
+
+
+def test_same_opens_the_cards_title_as_a_search_on_ozon_and_wb(kaspi, monkeypatch) -> None:
+    opened: list[str] = []
+    monkeypatch.setattr(typer, "launch", opened.append)
+    _run("collect", CAMPING)
+
+    out = _run("same", "1")
+
+    ozon, wb = opened
+    assert ozon.startswith("https://www.ozon.kz/search/?text=") and quote(FLASHLIGHT) in ozon
+    assert wb.startswith("https://global.wildberries.ru/catalog/0/search.aspx?search=")
+    assert quote(FLASHLIGHT) in wb and ozon in out and wb in out
+    assert "с номером 99 нет" in _run("same", "99", code=1) and len(opened) == 2
