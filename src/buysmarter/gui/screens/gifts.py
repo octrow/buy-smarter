@@ -62,7 +62,7 @@ logger = logging.getLogger(__name__)
 KEYS_HINT = (
     "Клавиши: 0–3 — балл выбранной карточки, стрелки — выбор, Enter — открыть на её сайте, "
     "K, O и W — искать такое же на Kaspi, Ozon и WB, пробел — дальше, Backspace — назад. "
-    "«Дальше» ставит 0 карточкам страницы без балла."
+    "«Дальше» ставит 0 карточкам страницы без балла и их похожим."
 )
 SHOWN = "Карточки {first}–{last} из {total}."
 NO_SECTION = "Раздел «{term}» не найден: выберите его из списка под полем."
@@ -145,7 +145,7 @@ async def _page_after(query: dict[str, Any], turn: _Turn) -> _Page:
 
     No next page means the last one was turned: it is shown again, now with its zeros.
     """
-    await showcase.mark_seen(turn.card_ids)
+    await showcase.mark_seen(turn.card_ids, kinds=not query["similar"])
     page = await _page(query, turn.next_offset)
     if page.cards or turn.next_offset == turn.offset:
         return page

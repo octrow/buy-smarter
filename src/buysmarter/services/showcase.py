@@ -275,13 +275,20 @@ def same_elsewhere(title: str, source: str = walk.SOURCE) -> dict[str, str]:
     return searches
 
 
-async def mark_seen(card_ids: Collection[int]) -> int:
+async def mark_seen(card_ids: Collection[int], *, kinds: bool = False) -> int:
     """A page the user turned: its cards without a gift mark get 0; returns how many did.
 
-    A mark the user gave stays, also one written while the page was being turned.
+    A mark the user gave stays, also one written while the page was being turned. With
+    ``kinds`` the page showed one card of a kind: an unmarked one stands for its kind, so the
+    unmarked cards of its kind in its section, the «ещё N похожих», get 0 with it.
     """
     async with async_session() as session:
-        return await repo.mark_unmarked_cards(session, card_ids, SEEN_MARK)
+        ids = set(card_ids)
+        if kinds:
+            unmarked = await repo.list_card_titles(session, unmarked=True)
+            seen = {(section, kind(title)) for i, section, title in unmarked if i in ids}
+            ids = {i for i, section, title in unmarked if (section, kind(title)) in seen}
+        return await repo.mark_unmarked_cards(session, ids, SEEN_MARK)
 
 
 def photos_dir() -> Path:

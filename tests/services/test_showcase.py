@@ -365,6 +365,32 @@ async def test_without_similar_one_card_of_a_kind_shows_but_the_shortlist_shows_
     assert (await showcase.list_cards(mark=1, similar=False))[1] == len(lamps)
 
 
+async def test_a_turned_page_of_one_card_a_kind_gives_0_to_the_whole_kind() -> None:
+    await _walked()
+    every, _ = await showcase.list_cards()
+    lamps = [c.id for c in every if showcase.kind(c.title) == "фонарь"]
+    await showcase.mark_cards(lamps[-1:], 2)
+    cards, _ = await showcase.list_cards(similar=False)
+    (lamp,) = [c.id for c in cards if c.id in lamps]
+
+    assert await showcase.mark_seen([lamp], kinds=True) == len(lamps) - 1
+
+    assert [(await _card(i)).gift_mark for i in lamps] == [0] * (len(lamps) - 1) + [2]
+    others = [c.id for c in every if c.id not in lamps]
+    assert {(await _card(i)).gift_mark for i in others} == {None}
+
+
+async def test_a_marked_card_on_a_turned_page_leaves_its_kind_unmarked() -> None:
+    await _walked()
+    every, _ = await showcase.list_cards()
+    lamps = [c.id for c in every if showcase.kind(c.title) == "фонарь"]
+    await showcase.mark_cards(lamps[:1], 3)
+
+    assert await showcase.mark_seen(lamps[:1], kinds=True) == 0
+
+    assert {(await _card(i)).gift_mark for i in lamps[1:]} == {None}
+
+
 async def test_a_refresh_checks_ozon_cards_on_their_product_page_after_kaspi() -> None:
     from market_sources.ozon.source import almaty_today
 

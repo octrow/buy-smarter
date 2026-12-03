@@ -68,7 +68,7 @@ SIMILAR = " (ещё {count} похожих)"
 NEXT_PAGE = " Дальше: --page {page}."
 SAME_AGAIN = " Дальше: та же команда."
 SEEN = (
-    "Просмотрено: карточкам этой страницы без балла поставлен 0 ({cards}). "
+    "Просмотрено: карточкам этой страницы без балла и их похожим поставлен 0 ({cards}). "
     "Поднять: buysmarter gifts mark <номера> <1-3>."
 )
 NO_CARDS = "Карточек под эти условия нет."
@@ -600,7 +600,7 @@ def list_cards(
         text += SAME_AGAIN if seen and unmarked else NEXT_PAGE.format(page=page + 1)
     console.print(escape(text), soft_wrap=True)
     if seen:
-        zeroed = asyncio.run(showcase.mark_seen([card.id for card in cards]))
+        zeroed = asyncio.run(showcase.mark_seen([card.id for card in cards], kinds=not similar))
         console.print(escape(SEEN.format(cards=zeroed)), soft_wrap=True)
 
 
