@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'win32'",
@@ -1912,7 +1912,7 @@ wheels = [
 [[package]]
 name = "market-sources"
 version = "0.7.0"
-source = { git = "https://github.com/octrow/market-sources?branch=main#292b0cabce788a72b938c018267904a7d9efb438" }
+source = { git = "https://github.com/octrow/market-sources?branch=main#b0957dedfdfc4b4d8523c3934ea8d5633fdac970" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
