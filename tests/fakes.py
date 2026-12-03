@@ -234,14 +234,25 @@ class FakeOzonBrowser:
 class FakeOzonProduct:
     """Ozon's product pages from one saved page (live, 2026-10). ``prices`` overrides the price
     by sku, ``None`` taking the product off sale; ``fail_on`` (an index into ``calls``) raises
-    ``OzonBlocked`` there. ``calls`` is every path asked, ``closed`` after aclose."""
+    ``OzonBlocked`` there. ``calls`` is every path asked, ``closed`` after aclose. The delivery
+    widget answers ``delivery`` as its date line; ``posts`` is every widget path asked."""
 
     def __init__(self, *, fail_on: int | None = None) -> None:
         self.page = json.loads((_OZON_SAMPLES / "product.json").read_text())
         self.prices: dict[str, int | None] = {}
         self.fail_on = fail_on
         self.calls: list[str] = []
+        self.delivery = "Завтра"
+        self.posts: list[str] = []
         self.closed = False
+
+    async def post_json(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        self.posts.append(path)
+        lines = [
+            {"type": "text", "content": "Курьером Ozon"},
+            {"type": "text", "content": self.delivery},
+        ]
+        return {"state": {"sections": [{"descriptionRs": lines}]}}
 
     async def fetch_json(self, path: str) -> dict[str, Any]:
         from market_sources.ozon.browser import OzonBlocked

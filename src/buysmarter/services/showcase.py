@@ -401,7 +401,7 @@ async def refresh_shortlist(client: KaspiClient, ozon: Any | None = None) -> Sho
 async def _check(client: KaspiClient, ozon: Any, card: ShowcaseCard) -> CardChange | None:
     """Read one card's sellers, store its cheapest seller's values, and say what changed."""
     if card.source == ozon_walk.SOURCE:
-        sellers = await OzonSource(ozon).offers(card.product_code)
+        sellers = await OzonSource(ozon, delivery=True).offers(card.product_code)
         sellers = [offer for offer in sellers if offer.in_stock and offer.price > 0]
     else:
         sellers = await _sellers(client, card.product_code)

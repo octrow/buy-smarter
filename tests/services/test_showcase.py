@@ -366,6 +366,8 @@ async def test_without_similar_one_card_of_a_kind_shows_but_the_shortlist_shows_
 
 
 async def test_a_refresh_checks_ozon_cards_on_their_product_page_after_kaspi() -> None:
+    from market_sources.ozon.source import almaty_today
+
     from buysmarter.services import ozon_walk
     from tests.fakes import FakeOzonProduct
 
@@ -383,6 +385,10 @@ async def test_a_refresh_checks_ozon_cards_on_their_product_page_after_kaspi() -
     assert (result.checked, result.total, result.error) == (3, 3, None)
     changes = {(c.old_price, c.new_price) for c in result.changes}
     assert {(14_589, 12_000), (14_589, None)} <= changes
+    tomorrow = (almaty_today() + timedelta(days=1)).isoformat()
+    on_sale = [c for c in (await showcase.list_cards(mark=1))[0] if c.product_code == "111"]
+    assert [c.delivery_date for c in on_sale] == [tomorrow]  # the delivery widget's date
+    assert len(ozon.posts) == 1  # an off-sale card does not ask its delivery
     assert not ozon.closed  # the caller's browser
 
 
