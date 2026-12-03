@@ -305,17 +305,23 @@ def add_section(
     ],
 ) -> None:
     """Add an Ozon section: the link's cards are walked with the catalog's sections."""
-    try:
-        added = asyncio.run(ozon_walk.add_section(link))
-    except ozon_walk.BadLink as exc:
-        console.print(f"[yellow]{escape(BAD_LINK.format(reason=exc))}[/yellow]")
-        raise typer.Exit(1) from exc
-    except (ozon_walk.OzonUnavailable, *walk.WALK_ERRORS) as exc:
-        error = str(exc) if isinstance(exc, ozon_walk.OzonUnavailable) else walk.failure(exc)
-        console.print(f"[red]{escape(OZON_DOWN.format(error=error))}[/red]")
-        raise typer.Exit(1) from exc
+    added = asyncio.run(add_ozon(link))
+    if isinstance(added, str):
+        _warn(added)
+        raise typer.Exit(1)
     line = _how(OZON_ADDED).format(title=added.title, priority=added.auto_priority)
     console.print(escape(line), soft_wrap=True)
+
+
+async def add_ozon(link: str) -> CatalogSection | str:
+    """`gifts sections add`: the added section, or in a line why it was not added."""
+    try:
+        return await ozon_walk.add_section(link)
+    except ozon_walk.BadLink as exc:
+        return BAD_LINK.format(reason=exc)
+    except (ozon_walk.OzonUnavailable, *walk.WALK_ERRORS) as exc:
+        error = str(exc) if isinstance(exc, ozon_walk.OzonUnavailable) else walk.failure(exc)
+        return OZON_DOWN.format(error=error)
 
 
 def priority_line(title: str, priority: int | None) -> str:
@@ -619,13 +625,14 @@ def mark(
 def same(
     card: Annotated[int, typer.Argument(help="The card's number from `gifts list`.")],
 ) -> None:
-    """Find the same on Ozon and WB: the card's title as a search there, in your browser."""
+    """Find the same elsewhere: the card's title as a search on the other sites (Kaspi, Ozon, WB),
+    in your browser."""
     try:
         found = asyncio.run(showcase.get_card(card))
     except showcase.UnknownCards as exc:
         _warn(NO_SUCH_CARD.format(id=card))
         raise typer.Exit(1) from exc
-    for site, url in showcase.same_elsewhere(found.title).items():
+    for site, url in showcase.same_elsewhere(found.title, found.source).items():
         console.print(f"{site}: [link={url}]{escape(url)}[/link]", soft_wrap=True)
         typer.launch(url)
 

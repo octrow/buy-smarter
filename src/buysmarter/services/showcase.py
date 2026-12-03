@@ -19,6 +19,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 from market_sources.base import RawOffer
+from market_sources.kaspi.client import BASE_URL as KASPI_URL
 from market_sources.kaspi.client import TIMEOUT_S, USER_AGENT, KaspiClient
 from market_sources.kaspi.parse import parse_offers
 from market_sources.polite_http import PoliteClient
@@ -32,6 +33,7 @@ from buysmarter.db.base import async_session, utcnow
 from buysmarter.db.models import Card, CatalogSection, Product
 from buysmarter.i18n import kzt
 from buysmarter.services import catalog_walk as walk
+from buysmarter.services import ozon_walk
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +67,9 @@ MARKDOWN_HEADERS = ("Балл", "Карточка", "Цена", "Доставк�
 ADJECTIVE_ENDINGS = ("ая", "яя", "ый", "ий", "ой", "ое", "ее", "ые", "ие")
 SET_WORDS = frozenset({"набор", "комплект"})
 KIND_WORDS = 3
+
+
+SITES = {walk.SOURCE: "Kaspi", ozon_walk.SOURCE: "Ozon"}  # a card's source as people name it
 
 
 class ShowcaseCard(BaseModel):
@@ -252,14 +257,20 @@ async def get_card(card_id: int) -> ShowcaseCard:
     return _shown(*rows[0])
 
 
-def same_elsewhere(title: str) -> dict[str, str]:
-    """The card's title as a search on Ozon (the configured site, ozon.kz) and WB: page links.
+def same_elsewhere(title: str, source: str = walk.SOURCE) -> dict[str, str]:
+    """The card's title as a search on the other sites (Kaspi, Ozon, WB): page links by site.
 
-    The user's own browser opens them: no scripted search, so WB never sees a bot from this IP,
-    and ozon.ru, which refuses the Ozon source with 403, is not asked (gift showcase task, risks).
+    The card's own site is left out. The user's own browser opens them: no scripted search, so
+    WB never sees a bot from this IP, and ozon.ru, which refuses the Ozon source with 403, is not
+    asked (gift showcase task, risks); Ozon is the configured site, ozon.kz.
     """
-    ozon = f"{get_settings().ozon_base_url}/search/?text={quote(title)}"
-    return {"Ozon": ozon, "WB": wb_search_url(title)}
+    searches = {
+        "Kaspi": f"{KASPI_URL}/shop/search/?text={quote(title)}",
+        "Ozon": f"{get_settings().ozon_base_url}/search/?text={quote(title)}",
+        "WB": wb_search_url(title),
+    }
+    searches.pop(SITES[source], None)
+    return searches
 
 
 async def mark_seen(card_ids: Collection[int]) -> int:

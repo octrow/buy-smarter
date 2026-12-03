@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 from buysmarter.cli import main
 from buysmarter.llm import gift_appeal
 from buysmarter.services import catalog_walk as walk
+from buysmarter.services import showcase
 
 runner = CliRunner()
 
@@ -234,6 +235,13 @@ def test_same_opens_the_cards_title_as_a_search_on_ozon_and_wb(kaspi, monkeypatc
     assert wb.startswith("https://global.wildberries.ru/catalog/0/search.aspx?search=")
     assert quote(FLASHLIGHT) in wb and ozon in out and wb in out
     assert "с номером 99 нет" in _run("same", "99", code=1) and len(opened) == 2
+
+
+def test_same_for_an_ozon_card_searches_kaspi_and_wb() -> None:
+    searches = showcase.same_elsewhere("Фонарик", "ozon")
+
+    assert list(searches) == ["Kaspi", "WB"]
+    assert searches["Kaspi"] == f"https://kaspi.kz/shop/search/?text={quote('Фонарик')}"
 
 
 @pytest.fixture

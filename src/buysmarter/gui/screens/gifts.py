@@ -60,8 +60,8 @@ from buysmarter.services.showcase import ShowcaseCard
 logger = logging.getLogger(__name__)
 
 KEYS_HINT = (
-    "Клавиши: 0–3 — балл выбранной карточки, стрелки — выбор, Enter — открыть на Kaspi, "
-    "O и W — искать такое же на Ozon и WB, пробел — дальше, Backspace — назад. "
+    "Клавиши: 0–3 — балл выбранной карточки, стрелки — выбор, Enter — открыть на её сайте, "
+    "K, O и W — искать такое же на Kaspi, Ozon и WB, пробел — дальше, Backspace — назад. "
     "«Дальше» ставит 0 карточкам страницы без балла."
 )
 SHOWN = "Карточки {first}–{last} из {total}."
@@ -96,8 +96,10 @@ _TILE_FRAME_PX = 2  # the tile's border and padding together (theme: ``QFrame#gi
 _TILE_MIN_PX = _PHOTO_PX + 2 * (SPACE["md"] + _TILE_FRAME_PX)
 _MARK_KEYS = {int(Qt.Key.Key_0) + mark: mark for mark in showcase.MARKS}
 _OPEN_KEYS = (int(Qt.Key.Key_Return), int(Qt.Key.Key_Enter))
-# The site a key searches the card's title on; Щ and Ц are O and W on the Russian layout.
+# The site a key searches the card's title on; Л, Щ and Ц are K, O and W on the Russian layout.
 _ELSEWHERE_KEYS = {
+    int(Qt.Key.Key_K): "Kaspi",
+    ord("Л"): "Kaspi",
     int(Qt.Key.Key_O): "Ozon",
     ord("Щ"): "Ozon",
     int(Qt.Key.Key_W): "WB",
@@ -210,7 +212,7 @@ class _Tile(QFrame):
         self.set_mark(card.gift_mark)
 
     def _build_price_row(self) -> QHBoxLayout:
-        """The price with the gift mark's badge at the right."""
+        """The price, the card's site, and the gift mark's badge at the right."""
         self.mark = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.mark.setObjectName("giftMark")
         self.mark.setFixedSize(_BADGE_PX, _BADGE_PX)
@@ -220,6 +222,7 @@ class _Tile(QFrame):
         row.setSpacing(SPACE["sm"])
         row.addStrut(_BADGE_PX)  # the row keeps its height when the mark appears
         row.addWidget(price, 1)
+        row.addWidget(caption(showcase.SITES.get(self.card.source, self.card.source)))
         row.addWidget(self.mark)
         return row
 
@@ -324,8 +327,10 @@ class _Grid(QWidget):
         elif key in _OPEN_KEYS:
             self.opened.emit(self.tiles[self.current].card.url)
         elif key in _ELSEWHERE_KEYS:
-            title = self.tiles[self.current].card.title
-            self.opened.emit(showcase.same_elsewhere(title)[_ELSEWHERE_KEYS[key]])
+            card = self.tiles[self.current].card
+            # The card's own site is no search: K on a Kaspi card, O on an Ozon one do nothing.
+            if url := showcase.same_elsewhere(card.title, card.source).get(_ELSEWHERE_KEYS[key]):
+                self.opened.emit(url)
         elif key == Qt.Key.Key_Space:
             self.turned.emit(1)
         elif key == Qt.Key.Key_Backspace:

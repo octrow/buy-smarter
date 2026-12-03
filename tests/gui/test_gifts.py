@@ -304,3 +304,27 @@ def test_o_and_w_open_the_current_cards_title_as_a_search_on_ozon_and_wb(
 
     (url,) = opened
     assert site in url and quote(walked[0].title) in url
+
+
+def _press(widget, key: int) -> None:
+    """A key on ``widget``; a Cyrillic key code is no Qt.Key, so no qtbot.keyClick."""
+    event = QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier)
+    QApplication.sendEvent(widget, event)
+
+
+def test_k_searches_an_ozon_cards_title_on_kaspi_and_a_cards_own_site_is_no_search(
+    qtbot, runner, walked, photos
+):
+    opened: list[str] = []
+    screen = _screen(qtbot, runner, opened)
+    _press(screen.grid, int(Qt.Key.Key_K))  # a Kaspi card: K would search where it already is
+    assert opened == []
+    ozon = walked[0].model_copy(update={"source": "ozon"})
+    screen.grid.show_cards([ozon])
+    assert "Ozon" in [label.text() for label in screen.grid.tiles[0].findChildren(QLabel)]
+
+    _press(screen.grid, ord("Л"))  # K on the Russian layout
+    _press(screen.grid, int(Qt.Key.Key_O))
+
+    (url,) = opened
+    assert url == f"https://kaspi.kz/shop/search/?text={quote(ozon.title)}"

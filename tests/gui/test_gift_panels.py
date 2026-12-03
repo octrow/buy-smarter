@@ -335,3 +335,24 @@ def test_no_folder_picked_exports_nothing(qtbot, runner, kaspi, cards):
     panel.export_button.click()
 
     assert not runner.busy() and panel.export_button.isEnabled()
+
+
+def test_an_ozon_link_in_the_field_becomes_a_section_of_the_tree(qtbot, runner, monkeypatch):
+    from buysmarter.services import ozon_walk
+    from tests.fakes import OZON_LINK, FakeOzonBrowser
+
+    monkeypatch.setattr(ozon_walk, "open_browser", FakeOzonBrowser)
+    panel = _walk_panel(qtbot, runner)
+    assert not panel.ozon_button.isEnabled()  # no link yet
+
+    panel.ozon_link.setText("https://ozon.kz/product/x-1/")
+    _click(qtbot, panel, panel.ozon_button)
+    assert "не на товар" in panel.trouble.text() and panel.ozon_link.text()
+
+    panel.ozon_link.setText(OZON_LINK)
+    _click(qtbot, panel, panel.ozon_button)
+    _idle(qtbot, runner)
+
+    title = "Ozon: Электроника, 3–5 000 ₸"
+    assert panel.status.text() == how(gifts_cli.OZON_ADDED).format(title=title, priority=2)
+    assert panel.ozon_link.text() == "" and _row(panel, title).text(PRIORITY) == "2"

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLineEdit,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -75,6 +76,10 @@ PRIORITY_LABEL = "Приоритет выбранного раздела"
 AUTO_PRIORITY = "автоматический"
 SKIP_PRIORITY = "0: не обходить"
 PRIORITY = "{priority}: страниц {pages}"
+OZON_LABEL = "Добавить раздел Ozon"
+OZON_PLACEHOLDER = "Ссылка ozon.kz на раздел или поиск, с вилкой цены"
+OZON_ADD = "Добавить"
+ADDING = "Проверяю ссылку у Ozon…"
 PRIORITY_HINT = (
     "Клавиши 0–3 задают приоритет выбранного раздела; он действует и на разделы под ним."
 )
@@ -88,6 +93,7 @@ _HOW = {
     cli.EMPTY_SHORTLIST: " Балл ставится на витрине клавишами 1–3.",
     # The showcase is above the walk's card, out of sight when the walk ends.
     cli.TOTAL: " Карточки — на витрине вверху экрана.",
+    cli.OZON_ADDED: f" Собрать: выберите его и «{ONE_TEXT}».",
 }
 _PRIORITY_KEYS = {int(Qt.Key.Key_0) + priority: priority for priority in walk.PAGES_BY_PRIORITY}
 _CODE_ROLE = Qt.ItemDataRole.UserRole
@@ -484,6 +490,7 @@ class WalkPanel(_Work):
         choice.addLayout(self._build_priority_field())
         box = QGroupBox("Разделы каталога")
         inside = card_body(QVBoxLayout(box))
+        inside.addLayout(self._build_ozon_field())  # on top: the tree under it runs long
         inside.addWidget(self.empty)
         inside.addLayout(choice)
         inside.addWidget(self.tree)
@@ -507,6 +514,24 @@ class WalkPanel(_Work):
         field.addWidget(self.priority)
         field.addWidget(self.priority_said, 1)
         return field
+
+    def _build_ozon_field(self) -> QVBoxLayout:
+        """`gifts sections add`: an ozon.kz link and the button that adds it."""
+        self.ozon_link = QLineEdit(placeholderText=OZON_PLACEHOLDER, clearButtonEnabled=True)
+        self.ozon_link.setAccessibleName(OZON_LABEL)
+        self.ozon_link.textChanged.connect(lambda *_: self._render())
+        self.ozon_link.returnPressed.connect(self._add_ozon)
+        self.ozon_button = QPushButton(OZON_ADD)
+        self.ozon_button.clicked.connect(self._add_ozon)
+        field = QHBoxLayout()
+        field.setSpacing(SPACE["md"])
+        field.addWidget(self.ozon_link, 1)
+        field.addWidget(self.ozon_button)
+        column = QVBoxLayout()  # the label over its field, as the priority's
+        column.setSpacing(SPACE["xs"])
+        column.addWidget(caption(OZON_LABEL))
+        column.addLayout(field)
+        return column
 
     def reload(self) -> None:
         """Read the stored tree again (on show and after a job)."""
@@ -549,6 +574,7 @@ class WalkPanel(_Work):
         self.read_button.setText(REREAD_TEXT if self._sections else READ_TEXT)
         self.rate_button.setEnabled(idle and bool(self._sections))
         self.taste_button.setEnabled(idle)
+        self.ozon_button.setEnabled(idle and bool(self.ozon_link.text().strip()))
         for widget in (self.progress, self.progress_count, self.cancel_button):
             widget.setVisible(not idle)
         self.priority.setEnabled(picked is not None)
@@ -612,6 +638,18 @@ class WalkPanel(_Work):
             self._fail(cli.KASPI_DOWN.format(error=answer))
         else:
             self._say(TREE_READ.format(sections=len(answer)))
+
+    def _add_ozon(self) -> None:
+        if self._job is None and (link := self.ozon_link.text().strip()):
+            self._start(_Task(cli.add_ozon(link), ADDING, self._ozon_added))
+
+    def _ozon_added(self, added: CatalogSection | str) -> None:
+        if isinstance(added, str):
+            self._fail(added)
+            return
+        self.ozon_link.clear()
+        line = how(cli.OZON_ADDED).format(title=added.title, priority=added.auto_priority)
+        self._say(line)
 
     def _rate(self) -> None:
         self._start(_Task(cli.rate_again(), RATING, self._rated))
