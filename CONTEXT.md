@@ -97,7 +97,7 @@ Collecting the most popular cards of catalog sections under a price cap, with no
 _Avoid_: parsing, search (a search starts from the user's request)
 
 **Section priority**:
-How much the user expects a catalog section to hold something worth giving, 0 to 3; 0 leaves the section out of the walk, a higher value walks it deeper and earlier. Its automatic value comes from Jev; the user's own value wins over it, and no automatic writer ever changes it. A user's value on a section also covers the sections under it that have none of their own.
+How much the user expects a catalog section to hold something worth giving, 0 to 3; 0 leaves the section out of the walk and hides it on the showcase (not the shortlist), a higher value walks it deeper and earlier. Its automatic value comes from Jev; the user's own value wins over it, and no automatic writer ever changes it. A user's value on a section also covers the sections under it that have none of their own.
 _Avoid_: weight, section rating
 
 **Card**:

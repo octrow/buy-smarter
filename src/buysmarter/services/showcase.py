@@ -191,6 +191,18 @@ def one_of_similar(rows: list[tuple[int, int, str]]) -> dict[int, int]:
     return counts
 
 
+def _hidden(sections: list[CatalogSection]) -> set[int]:
+    """The sections a walk leaves out (priority 0), except the hand-picked Ozon one."""
+    by_source: dict[str, dict[str, CatalogSection]] = {}
+    for s in sections:
+        by_source.setdefault(s.source, {})[s.code] = s
+    return {
+        s.id
+        for s in sections
+        if s.code != ozon_walk.PICKED_CODE and walk.effective_priority(s, by_source[s.source]) == 0
+    }
+
+
 async def list_cards(
     *,
     section: CatalogSection | None = None,
@@ -207,17 +219,32 @@ async def list_cards(
     lowest gift mark; ``unmarked`` leaves only the cards the user has not marked. Without
     ``similar`` a section shows one card of a kind, the one with the highest gift appeal, and
     the total counts such cards; the shortlist (``mark`` 1 and up) always shows every card.
+    A section of priority 0 (a walk leaves it out) is hidden, except on the shortlist, when the
+    user picks it as ``section``, and for the hand-picked Ozon section.
     """
     async with async_session() as session:
+        sections = [
+            s
+            for source in (walk.SOURCE, ozon_walk.SOURCE)
+            for s in await repo.list_sections(session, source)
+        ]
+        hidden = _hidden(sections)
+        shortlist = mark is not None and mark >= SHORTLIST_MARK
+        if shortlist or (section and section.id in hidden):
+            hidden = set()  # the shortlist stays whole; a hidden section the user picked shows
         section_ids = None
-        if section is not None:
-            depth = len(section.path)
+        if section is not None or hidden:
+            depth = len(section.path) if section else 0
             section_ids = [
                 s.id
-                for s in await repo.list_sections(session, section.source)
-                if s.path[:depth] == section.path
+                for s in sections
+                if s.id not in hidden
+                and (
+                    section is None
+                    or (s.source == section.source and s.path[:depth] == section.path)
+                )
             ]
-        if similar or (mark is not None and mark >= SHORTLIST_MARK):
+        if similar or shortlist:
             rows, total = await repo.list_cards(
                 session,
                 section_ids=section_ids,

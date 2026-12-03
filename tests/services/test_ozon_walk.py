@@ -8,7 +8,7 @@ from buysmarter.db import repo
 from buysmarter.db.base import async_session
 from buysmarter.db.models import Card
 from buysmarter.services import catalog_walk as walk
-from buysmarter.services import ozon_walk
+from buysmarter.services import ozon_walk, showcase
 from tests.fakes import OZON_CODE, OZON_LINK, FakeOzonBrowser, FakeOzonProduct
 
 
@@ -141,6 +141,7 @@ async def test_an_import_stores_each_product_with_mark_3_in_the_picked_section()
     assert (card.section_id, picked.title) == (picked.id, "Ozon: отобрано вручную")
     walked = await ozon_walk.collect([picked], browser=FakeOzonBrowser())
     assert walked.walked == [] and walked.fresh == 0  # never walked
+    assert (await showcase.list_cards())[1] == 1  # priority 0, still on the showcase
 
 
 async def test_a_block_stops_the_import_and_keeps_what_it_stored() -> None:

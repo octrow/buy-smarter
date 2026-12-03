@@ -77,6 +77,20 @@ async def test_the_filters_narrow_the_showcase_by_price_section_and_gift_mark() 
     assert ([c.id for c in page], total) == ([c.id for c in cards[5:10]], 15)
 
 
+async def test_a_section_of_priority_0_leaves_the_showcase_but_not_the_shortlist() -> None:
+    await _walked()
+    cards, _ = await showcase.list_cards()
+    await showcase.mark_cards([cards[0].id], 2)
+    async with async_session() as session:
+        await repo.set_section_priority(session, (await _section("Спорт, туризм")).id, 0)
+
+    assert (await showcase.list_cards())[1] == 0  # the priority covers the sections under it
+    assert (await showcase.list_cards(similar=False))[1] == 0
+    assert [c.id for c in (await showcase.list_cards(mark=1))[0]] == [cards[0].id]
+    # The user picks the hidden section by hand: its cards show.
+    assert (await showcase.list_cards(section=await _section("Туризм и отдых на природе")))[1] == 15
+
+
 async def test_a_gift_mark_goes_to_every_named_card_and_an_unknown_number_writes_none() -> None:
     await _walked()
     cards, _ = await showcase.list_cards()
