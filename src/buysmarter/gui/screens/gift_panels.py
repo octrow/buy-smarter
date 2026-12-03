@@ -140,9 +140,9 @@ async def _collect(order: _WalkOrder) -> walk.WalkResult:
 
 async def _walk(order: _WalkOrder) -> walk.WalkResult:
     async with walk.kaspi_client() as client:
-        return await walk.collect(
+        return await cli.collect_all(
             client,
-            section=order.only,
+            order.only,
             min_priority=order.min_priority,
             on_plan=order.on_plan,
             on_section=order.on_section,

@@ -17,6 +17,7 @@ import httpx
 from market_sources.cities import kaspi_city_id
 from market_sources.kaspi.client import BASE_URL, DEFAULT_CITY, PRICE_BUCKETS, KaspiClient
 from market_sources.kaspi.parse import parse_search
+from market_sources.playwright_session import BrowserSessionError
 from pydantic import BaseModel, Field
 
 from buysmarter.config import get_settings
@@ -76,8 +77,9 @@ class UnexpectedAnswer(Exception):
     """
 
 
-# What stops a walk or a read of the tree, to go on from the same place later.
-WALK_ERRORS = (httpx.HTTPError, UnexpectedAnswer)
+# What stops a walk or a read of the tree, to go on from the same place later. The Ozon
+# browser's errors (a block, an anti-bot page, a lost session) are among them.
+WALK_ERRORS = (httpx.HTTPError, UnexpectedAnswer, BrowserSessionError)
 
 
 class SectionWalk(BaseModel):
@@ -302,6 +304,26 @@ async def rate_cards(section_id: int | None = None, *, rated_too: bool = False) 
     return JevRun(asked=len(cards), answered=len(appeal))
 
 
+def planned(
+    sections: list[CatalogSection],
+    section: CatalogSection | None = None,
+    *,
+    threshold: int = DESCENT_THRESHOLD,
+    min_priority: int = 1,
+) -> list[CatalogSection]:
+    """The sections a walk asks, in order: the plan of ``min_priority`` and up, or only
+    ``section`` unless it stands at 0."""
+    by_code = {s.code: s for s in sections}
+    plan = [by_code[section.code]] if section is not None else walk_plan(sections, threshold)
+    lowest = 1 if section is not None else min_priority
+    return [s for s in plan if effective_priority(s, by_code) >= lowest]
+
+
+def pending(plan: Iterable[CatalogSection]) -> int:
+    """How many of the planned sections a walk will ask: the fresh ones are skipped."""
+    return sum(not is_fresh(s) for s in plan)
+
+
 async def collect(
     client: KaspiClient,
     *,
@@ -314,35 +336,52 @@ async def collect(
 ) -> WalkResult:
     """Walk the plan (or only ``section``), the highest priority first, and store the cards.
 
-    A section walked within ``FRESH_FOR`` is not asked again. When Kaspi refuses or the network
-    fails the walk stops there: what is stored stays, and the next walk goes on from that section.
-    Jev gives each walked section's cards their gift appeal; once it leaves a card without one
-    it is not asked again in this walk (a Jev that is away would cost a timeout per section).
     ``min_priority`` narrows the plan only: a named ``section`` is walked unless it stands at 0.
     ``on_plan`` hears once how many sections the walk will ask, ``on_section`` each walked one.
+    The rest is ``walk_sections``.
     """
     sections = await load_sections(client, cap=cap)
-    by_code = {s.code: s for s in sections}
-    plan = [by_code[section.code]] if section is not None else walk_plan(sections, threshold)
-    lowest = 1 if section is not None else min_priority
-    plan = [s for s in plan if effective_priority(s, by_code) >= lowest]
+    plan = planned(sections, section, threshold=threshold, min_priority=min_priority)
     if on_plan is not None:
-        on_plan(sum(not is_fresh(s) for s in plan))
+        on_plan(pending(plan))
+
+    async def walk_one(planned_section: CatalogSection, pages: int) -> SectionWalk:
+        return await _walk_section(client, planned_section, pages, cap)
+
+    return await walk_sections(plan, sections, walk_one, on_section)
+
+
+async def walk_sections(
+    plan: list[CatalogSection],
+    sections: list[CatalogSection],
+    walk_one: Callable[[CatalogSection, int], Awaitable[SectionWalk]],
+    on_section: Callable[[SectionWalk], None] | None = None,
+) -> WalkResult:
+    """Walk each planned section with ``walk_one(section, pages)``, on any marketplace.
+
+    A section walked within ``FRESH_FOR`` is not asked again. When the marketplace refuses or the
+    network fails the walk stops there: what is stored stays, and the next walk goes on from that
+    section. Jev gives each walked section's cards their gift appeal; once it leaves a card
+    without one it is not asked again in this walk (a Jev that is away would cost a timeout per
+    section). ``sections`` is the tree the priorities are read from.
+    """
+    by_code = {s.code: s for s in sections}
     result = WalkResult()
     jev_answers = True
-    for planned in plan:
-        priority = effective_priority(planned, by_code)
-        if is_fresh(planned):
+    for section in plan:
+        if is_fresh(section):
             result.fresh += 1
             continue
         try:
-            walked = await _walk_section(client, planned, PAGES_BY_PRIORITY[priority], cap)
+            walked = await walk_one(
+                section, PAGES_BY_PRIORITY[effective_priority(section, by_code)]
+            )
         except WALK_ERRORS as exc:
-            logger.warning("Catalog walk stopped at %r: %r", planned.code, exc)
-            result.stopped_at = planned.title
+            logger.warning("Catalog walk stopped at %r: %r", section.code, exc)
+            result.stopped_at = section.title
             result.error = failure(exc)
             break
-        unrated = await _unrated_after(planned.id, ask_jev=jev_answers)
+        unrated = await _unrated_after(section.id, ask_jev=jev_answers)
         jev_answers = jev_answers and unrated == 0
         walked = walked.model_copy(update={"unrated": unrated})
         result.walked.append(walked)
@@ -356,6 +395,8 @@ def failure(exc: Exception) -> str:
     the walk cannot read."""
     if isinstance(exc, httpx.HTTPStatusError):
         return f"HTTP {exc.response.status_code}"
+    if isinstance(exc, BrowserSessionError):
+        return f"Ozon: {type(exc).__name__}"
     return "непонятный ответ" if isinstance(exc, UnexpectedAnswer) else type(exc).__name__
 
 

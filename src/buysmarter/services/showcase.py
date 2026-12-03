@@ -71,6 +71,7 @@ class ShowcaseCard(BaseModel):
     """A card as the showcase shows it; ``product_code`` is the marketplace's own product id."""
 
     id: int
+    source: str = walk.SOURCE
     product_code: str
     title: str
     url: str
@@ -142,6 +143,7 @@ class ShortlistExport(BaseModel):
 def _shown(card: Card, product: Product, section: CatalogSection) -> ShowcaseCard:
     return ShowcaseCard(
         id=card.id,
+        source=product.source,
         product_code=product.source_product_id,
         title=product.title,
         url=product.url,
@@ -282,6 +284,8 @@ def photo_path(card: ShowcaseCard) -> Path | None:
     # Both parts come from Kaspi's answer: nothing of them may leave the photo folder.
     suffix = Path(urlsplit(card.image_urls[0]).path).suffix.lower()
     name = re.sub(r"[^\w-]", "_", card.product_code)
+    if card.source != walk.SOURCE:  # Kaspi's names stay as they were; Ozon's codes may clash
+        name = f"{card.source}-{name}"
     return photos_dir() / (name + (suffix if suffix in PHOTO_SUFFIXES else PHOTO_SUFFIXES[0]))
 
 
@@ -354,6 +358,9 @@ async def refresh_shortlist(client: KaspiClient) -> ShortlistRefresh:
     fails the refresh stops, what it checked stays, and the next one begins with the rest.
     """
     cards, _ = await list_cards(mark=SHORTLIST_MARK)
+    # ponytail: Ozon cards are not checked yet (Kaspi would call them sold out); their own check
+    # is step 3 of docs/tasks/2026-12-03-ozon-showcase.md.
+    cards = [card for card in cards if card.source == walk.SOURCE]
     result = ShortlistRefresh(total=len(cards))
     for card in sorted(cards, key=lambda c: c.collected_at):
         try:

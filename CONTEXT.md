@@ -89,7 +89,7 @@ A ready message in Chinese and English to send a seller before buying from a Chi
 _Avoid_: seller template, chat script
 
 **Catalog section**:
-One node of a marketplace's own catalog tree ("Спорт, туризм → Туризм и отдых на природе → Кемпинг"). It belongs to the marketplace, not to the assistant: a category profile is keyed by a product type, a catalog section by the marketplace's tree.
+One node of a marketplace's own catalog tree ("Спорт, туризм → Туризм и отдых на природе → Кемпинг"), or on Ozon one category or search link the user added, its price range included, with no tree above it. It belongs to the marketplace, not to the assistant: a category profile is keyed by a product type, a catalog section by the marketplace's tree.
 _Avoid_: category (that is the assistant's knowledge about a product type)
 
 **Catalog walk**:

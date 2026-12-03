@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 import pytest
 import typer
-from tests.fakes import CAMPING, FakeKaspiCatalog, jev_scores
+from tests.fakes import CAMPING, CAR_GOODS, SPORTS, FakeKaspiCatalog, jev_scores
 from typer.testing import CliRunner
 
 from buysmarter.cli import main
@@ -75,7 +75,7 @@ def test_collect_says_where_kaspi_stopped_it(kaspi) -> None:
 
     out = _run("collect", CAMPING, code=1)
 
-    assert "Kaspi не ответил (HTTP 429): обход остановлен на разделе «Туризм и отдых" in out
+    assert "Площадка не ответила (HTTP 429): обход остановлен на разделе «Туризм и отдых" in out
 
 
 def test_collect_says_why_a_named_priority_0_section_is_not_walked(kaspi) -> None:
@@ -234,3 +234,37 @@ def test_same_opens_the_cards_title_as_a_search_on_ozon_and_wb(kaspi, monkeypatc
     assert wb.startswith("https://global.wildberries.ru/catalog/0/search.aspx?search=")
     assert quote(FLASHLIGHT) in wb and ozon in out and wb in out
     assert "с номером 99 нет" in _run("same", "99", code=1) and len(opened) == 2
+
+
+@pytest.fixture
+def ozon(monkeypatch):
+    from tests.fakes import FakeOzonBrowser
+
+    from buysmarter.services import ozon_walk
+
+    browsers: list[FakeOzonBrowser] = []
+
+    def open_browser() -> FakeOzonBrowser:
+        browsers.append(FakeOzonBrowser(answers=2))
+        return browsers[-1]
+
+    monkeypatch.setattr(ozon_walk, "open_browser", open_browser)
+    monkeypatch.setattr(ozon_walk, "PAUSE_S", (0.0, 0.0))
+    return browsers
+
+
+def test_an_ozon_link_is_added_shown_and_walked_after_kaspi(kaspi, ozon) -> None:
+    from tests.fakes import OZON_LINK
+
+    title = "Ozon: Электроника, 3–5 000 ₸"
+    added = _run("sections", "add", OZON_LINK)
+    assert f"Добавлен раздел «{title}», приоритет 2." in added
+    assert f'buysmarter gifts collect "{title}"' in added
+    assert title in _run("sections")
+    assert "не на товар" in _run("sections", "add", "https://ozon.kz/product/x-1/", code=1)
+
+    out = _run("collect", title)
+
+    assert f"{title}: карточек 16, запросов 2" in out
+    assert kaspi.calls == [("", 0), (CAR_GOODS, 0), (SPORTS, 0)]  # the tree only: no Kaspi walk
+    assert all(browser.closed for browser in ozon)

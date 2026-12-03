@@ -2,14 +2,17 @@
 the showcase of cards, gift marks and the shortlist.
 
 The texts and the rows are here for the app's «Подарки» screen to take, so both entry points say
-the same about the same store. The work is ``services/catalog_walk`` and ``services/showcase``.
+the same about the same store. The work is ``services/catalog_walk``, ``services/ozon_walk`` and
+``services/showcase``.
 """
 
 import asyncio
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from market_sources.kaspi.client import KaspiClient
 from rich.markup import escape
 from rich.table import Table
 
@@ -21,7 +24,7 @@ from buysmarter.i18n import kzt
 from buysmarter.memory import prefs
 from buysmarter.memory.prefs import GIFT_TASTE
 from buysmarter.services import catalog_walk as walk
-from buysmarter.services import showcase
+from buysmarter.services import ozon_walk, showcase
 
 HEADERS = ("Раздел", "Товаров", "Приоритет", "Страниц", "Собран")
 PLAN = "Разделов для обхода: {sections} (порог спуска {threshold}), запросов до {requests}."
@@ -40,10 +43,13 @@ TOTAL = (
     "свежих пропущено: {fresh}."
 )
 STOPPED = (
-    "Kaspi не ответил ({error}): обход остановлен на разделе «{title}». "
+    "Площадка не ответила ({error}): обход остановлен на разделе «{title}». "
     "Собранное сохранено, повторный запуск продолжит с этого раздела."
 )
 KASPI_DOWN = "Kaspi не ответил ({error}). Дерево разделов не прочитано, попробуйте позже."
+OZON_ADDED = "Добавлен раздел «{title}», приоритет {priority}."
+BAD_LINK = "Раздел не добавлен: {reason}."
+OZON_DOWN = "Ozon не ответил ({error}). Раздел не добавлен, попробуйте позже."
 LEFT_OUT = "«{title}»: приоритет 0, раздел не обходится."
 UNRATED = "Без подарочности: {cards} (Jev не ответил), эти карточки идут в порядке популярности."
 RATED = "Jev оценил разделов: {sections} из {asked_sections}, карточек: {cards} из {asked_cards}."
@@ -94,10 +100,12 @@ _HOW = {
     NO_CARDS: " Собрать: buysmarter gifts collect.",
     EMPTY_SHORTLIST: " Поставить балл: buysmarter gifts mark.",
     TOTAL: " Смотреть: buysmarter gifts list.",
+    OZON_ADDED: ' Собрать: buysmarter gifts collect "{title}".',
 }
 
 gifts_app = typer.Typer(
-    help="Gift showcase: walk Kaspi's catalog sections under a price cap.", no_args_is_help=True
+    help="Gift showcase: walk Kaspi's catalog sections and your Ozon links under a price cap.",
+    no_args_is_help=True,
 )
 sections_app = typer.Typer(
     help="The tree of catalog sections with their priorities.", invoke_without_command=True
@@ -136,7 +144,7 @@ def section_cells(
     priority = walk.effective_priority(section, by_code)
     return [
         section.title,
-        _thousands(section.count),
+        _thousands(section.count) if section.source == walk.SOURCE else NO_VALUE,
         priority_cell(section, by_code),
         str(walk.PAGES_BY_PRIORITY[priority]) if section.code in planned else NO_VALUE,
         section.collected_at.strftime("%Y-%m-%d") if section.collected_at else NO_VALUE,
@@ -175,9 +183,55 @@ def plan_line(sections: list[CatalogSection], threshold: int, min_priority: int 
 
 
 async def read_tree(refresh: bool = False) -> list[CatalogSection]:
-    """The stored tree; read from Kaspi when none is stored or on ``refresh``."""
+    """The stored tree, then the Ozon sections; the tree is read from Kaspi when none is stored
+    or on ``refresh``."""
     async with walk.kaspi_client() as client:
-        return await walk.load_sections(client, refresh=refresh)
+        kaspi = await walk.load_sections(client, refresh=refresh)
+    return kaspi + await ozon_walk.stored_sections()
+
+
+async def collect_all(
+    client: KaspiClient,
+    only: CatalogSection | None = None,
+    *,
+    cap: int = walk.PRICE_CAP,
+    threshold: int = walk.DESCENT_THRESHOLD,
+    min_priority: int = 1,
+    on_plan: Callable[[int], None] | None = None,
+    on_section: Callable[[walk.SectionWalk], None] | None = None,
+) -> walk.WalkResult:
+    """`gifts collect`: Kaspi's plan, then the Ozon sections (or only the ``only`` section).
+
+    A stop on Kaspi ends the walk before Ozon: the next one goes on from the same section.
+    """
+    on_ozon = only is not None and only.source == ozon_walk.SOURCE
+    ozon_plan: list[CatalogSection] = []
+    if only is None or on_ozon:
+        ozon_plan = walk.planned(await ozon_walk.stored_sections(), only, min_priority=min_priority)
+    ozon_due = walk.pending(ozon_plan)
+    if on_ozon:
+        result = walk.WalkResult()
+        if on_plan is not None:
+            on_plan(ozon_due)
+    else:
+        result = await walk.collect(
+            client,
+            section=only,
+            cap=cap,
+            threshold=threshold,
+            min_priority=min_priority,
+            on_plan=None if on_plan is None else lambda due: on_plan(due + ozon_due),
+            on_section=on_section,
+        )
+    if result.stopped_at or not ozon_plan:
+        return result
+    ozon = await ozon_walk.collect(ozon_plan, on_section)
+    return walk.WalkResult(
+        walked=result.walked + ozon.walked,
+        fresh=result.fresh + ozon.fresh,
+        stopped_at=ozon.stopped_at,
+        error=ozon.error,
+    )
 
 
 async def save_priority(section_id: int, priority: int | None) -> None:
@@ -244,6 +298,26 @@ def set_priority(
     console.print(escape(priority_line(picked.title, value)), soft_wrap=True)
 
 
+@sections_app.command("add")
+def add_section(
+    link: Annotated[
+        str, typer.Argument(help="An ozon.kz category or search link, price range in it.")
+    ],
+) -> None:
+    """Add an Ozon section: the link's cards are walked with the catalog's sections."""
+    try:
+        added = asyncio.run(ozon_walk.add_section(link))
+    except ozon_walk.BadLink as exc:
+        console.print(f"[yellow]{escape(BAD_LINK.format(reason=exc))}[/yellow]")
+        raise typer.Exit(1) from exc
+    except (ozon_walk.OzonUnavailable, *walk.WALK_ERRORS) as exc:
+        error = str(exc) if isinstance(exc, ozon_walk.OzonUnavailable) else walk.failure(exc)
+        console.print(f"[red]{escape(OZON_DOWN.format(error=error))}[/red]")
+        raise typer.Exit(1) from exc
+    line = _how(OZON_ADDED).format(title=added.title, priority=added.auto_priority)
+    console.print(escape(line), soft_wrap=True)
+
+
 def priority_line(title: str, priority: int | None) -> str:
     text = PRIORITY_AUTO if priority is None else PRIORITY_SET
     return text.format(title=title, priority=priority)
@@ -290,10 +364,12 @@ def collect(
 
     async def run() -> tuple[CatalogSection | None, walk.WalkResult]:
         async with walk.kaspi_client() as client:
-            only = _pick(await walk.load_sections(client, cap=cap), section) if section else None
-            return only, await walk.collect(
+            sections = await walk.load_sections(client, cap=cap)
+            sections += await ozon_walk.stored_sections()
+            only = _pick(sections, section) if section else None
+            return only, await collect_all(
                 client,
-                section=only,
+                only,
                 cap=cap,
                 threshold=threshold,
                 min_priority=priority,
@@ -435,9 +511,10 @@ def _warn(text: str, style: str = "yellow") -> None:
 
 
 async def stored_sections() -> list[CatalogSection]:
-    """The tree as the store holds it: no request to Kaspi."""
+    """The tree as the store holds it, then the Ozon sections: no request to Kaspi."""
     async with async_session() as session:
-        return await repo.list_sections(session, walk.SOURCE)
+        kaspi = await repo.list_sections(session, walk.SOURCE)
+    return kaspi + await ozon_walk.stored_sections()
 
 
 @gifts_app.command("list")

@@ -186,3 +186,46 @@ def jev_scores(
         }
 
     return system_one
+
+
+_OZON_SAMPLES = Path(__file__).parent / "samples" / "ozon"
+OZON_LINK = "https://ozon.kz/category/elektronika-15500/?currency_price=3.000%3B5000.000&page=3"
+OZON_CODE = "/category/elektronika-15500/?currency_price=3.000%3B5000.000"
+
+
+class FakeOzonBrowser:
+    """Ozon's composer-api from saved answers of one section (live, 2026-12-03).
+
+    The section's own path answers its first 8 cards, every later path the next 8, the last
+    one with no ``nextPage`` after ``answers`` of them. ``calls`` is every path asked;
+    ``fail_on`` (an index into ``calls``) raises ``OzonBlocked`` there. ``closed`` after aclose.
+    """
+
+    def __init__(self, *, answers: int = 99, fail_on: int | None = None) -> None:
+        self.first = json.loads((_OZON_SAMPLES / "section_first.json").read_text())
+        self.next = json.loads((_OZON_SAMPLES / "section_next.json").read_text())
+        self.answers = answers
+        self.fail_on = fail_on
+        self.calls: list[str] = []
+        self.closed = False
+
+    async def fetch_json(self, path: str) -> dict[str, Any]:
+        from market_sources.ozon.browser import OzonBlocked
+
+        self.calls.append(path)
+        if self.fail_on == len(self.calls) - 1:
+            raise OzonBlocked(403, path)
+        if len(self.calls) == 1:
+            return self.first
+        payload = dict(self.next)
+        # The saved follow-up answer, shifted so each one is new cards.
+        grid_key = next(k for k in payload["widgetStates"] if k.startswith("tileGridDesktop"))
+        grid = json.loads(payload["widgetStates"][grid_key])
+        for item in grid["items"]:
+            item["sku"] = f"{item['sku']}{len(self.calls)}"
+        payload["widgetStates"] = {**payload["widgetStates"], grid_key: json.dumps(grid)}
+        payload["nextPage"] = "" if len(self.calls) >= self.answers else f"/next/{len(self.calls)}"
+        return payload
+
+    async def aclose(self) -> None:
+        self.closed = True
