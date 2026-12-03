@@ -1,8 +1,9 @@
 """«Подарки», under the showcase: the shortlist, the catalog walk and the tree of catalog sections.
 
-``buysmarter gifts refresh``, ``export``, ``collect``, ``rate``, ``sections`` and ``sections set``
-in the window. The work and the lines are the CLI's (``cli/gifts``, ``services/catalog_walk``,
-``services/showcase``); what to do about a line names this screen's buttons, not commands.
+``buysmarter gifts refresh``, ``export``, ``collect``, ``rate``, ``import``, ``sections``,
+``sections set`` and ``sections add`` in the window. The work and the lines are the CLI's
+(``cli/gifts``, ``services/catalog_walk``, ``services/ozon_walk``, ``services/showcase``);
+what to do about a line names this screen's buttons, not commands.
 Kaspi is asked by one job at a time: a panel says when it is busy (``busy``), and the screen
 holds the other one back.
 """
@@ -39,7 +40,7 @@ from buysmarter.db.models import CatalogSection
 from buysmarter.gui.bridge import CoreRunner, Job, in_turn
 from buysmarter.gui.theme import PAGE_GAP, SPACE, Prose, caption, card_body, set_state
 from buysmarter.services import catalog_walk as walk
-from buysmarter.services import showcase
+from buysmarter.services import ozon_walk, showcase
 
 REFRESH_TEXT = "Обновить цены"
 EXPORT_TEXT = "Выгрузить…"
@@ -47,7 +48,7 @@ CHECK_TEXT = "Проверять цены перед выгрузкой"
 SHORTLIST_HINT = (
     "Карточки с баллом 1 и выше. Выгрузка — CSV и Markdown в папку, которую вы выберете."
 )
-REFRESHING = "Проверяю цены и доставку шорт-листа у Kaspi…"
+REFRESHING = "Проверяю цены и доставку шорт-листа у Kaspi и Ozon…"
 COLLECT_TEXT = "Собрать"
 ONE_TEXT = "Только выбранный раздел"
 READ_TEXT = "Прочитать разделы"
@@ -80,6 +81,9 @@ OZON_LABEL = "Добавить раздел Ozon"
 OZON_PLACEHOLDER = "Ссылка ozon.kz на раздел или поиск, с вилкой цены"
 OZON_ADD = "Добавить"
 ADDING = "Проверяю ссылку у Ozon…"
+IMPORT_TEXT = "Товары из файла…"
+IMPORTING = "Открываю товары по ссылкам у Ozon, по 2–4 с на товар…"
+LINKS_FILTER = "Текст со ссылками (*.txt *.md *.csv *.html);;Все файлы (*)"
 PRIORITY_HINT = (
     "Клавиши 0–3 задают приоритет выбранного раздела; он действует и на разделы под ним."
 )
@@ -94,6 +98,7 @@ _HOW = {
     # The showcase is above the walk's card, out of sight when the walk ends.
     cli.TOTAL: " Карточки — на витрине вверху экрана.",
     cli.OZON_ADDED: f" Собрать: выберите его и «{ONE_TEXT}».",
+    cli.IMPORTED: " Карточки — на витрине вверху экрана, с баллом 3.",
 }
 _PRIORITY_KEYS = {int(Qt.Key.Key_0) + priority: priority for priority in walk.PAGES_BY_PRIORITY}
 _CODE_ROLE = Qt.ItemDataRole.UserRole
@@ -110,6 +115,12 @@ def how(line: str) -> str:
 def pick_folder(parent: QWidget) -> str:
     """The folder the user picks for the export, ``""`` when cancelled (as ``export --out``)."""
     return QFileDialog.getExistingDirectory(parent, "Папка для шорт-листа")
+
+
+def pick_links_file(parent: QWidget) -> str:
+    """The text file with Ozon product links (`gifts import`), ``""`` when cancelled."""
+    path, _ = QFileDialog.getOpenFileName(parent, "Ссылки на товары Ozon", "", LINKS_FILTER)
+    return path
 
 
 type Exported = tuple[showcase.ShortlistRefresh | None, showcase.ShortlistExport | None]
@@ -255,7 +266,7 @@ class _Work(QWidget):
 
 
 class ShortlistPanel(_Work):
-    """«Шорт-лист»: check its prices at Kaspi, write it out as CSV and Markdown."""
+    """«Шорт-лист»: check its prices at Kaspi and Ozon, write it out as CSV and Markdown."""
 
     def __init__(self, runner: CoreRunner, pick: PickFolder = pick_folder) -> None:
         super().__init__(runner)
@@ -527,6 +538,9 @@ class WalkPanel(_Work):
         field.setSpacing(SPACE["md"])
         field.addWidget(self.ozon_link, 1)
         field.addWidget(self.ozon_button)
+        self.import_button = QPushButton(IMPORT_TEXT)  # `gifts import`
+        self.import_button.clicked.connect(self._import)
+        field.addWidget(self.import_button)
         column = QVBoxLayout()  # the label over its field, as the priority's
         column.setSpacing(SPACE["xs"])
         column.addWidget(caption(OZON_LABEL))
@@ -575,6 +589,7 @@ class WalkPanel(_Work):
         self.rate_button.setEnabled(idle and bool(self._sections))
         self.taste_button.setEnabled(idle)
         self.ozon_button.setEnabled(idle and bool(self.ozon_link.text().strip()))
+        self.import_button.setEnabled(idle)
         for widget in (self.progress, self.progress_count, self.cancel_button):
             widget.setVisible(not idle)
         self.priority.setEnabled(picked is not None)
@@ -650,6 +665,20 @@ class WalkPanel(_Work):
         self.ozon_link.clear()
         line = how(cli.OZON_ADDED).format(title=added.title, priority=added.auto_priority)
         self._say(line)
+
+    def _import(self) -> None:
+        if self._job is not None or not (path := pick_links_file(self)):
+            return
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+        self._start(_Task(ozon_walk.import_products(text), IMPORTING, self._imported))
+
+    def _imported(self, result: ozon_walk.ImportResult) -> None:
+        lines = cli.import_lines(result, _HOW[cli.IMPORTED])
+        self._say("\n".join(line for line, style in lines if not style))
+        trouble = [(line, style) for line, style in lines if style]
+        if trouble:
+            state = "failed" if any(style == "red" for _, style in trouble) else "warning"
+            self.trouble.say("\n".join(line for line, _ in trouble), state)
 
     def _rate(self) -> None:
         self._start(_Task(cli.rate_again(), RATING, self._rated))

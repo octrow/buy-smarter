@@ -82,7 +82,7 @@ NO_SUCH_CARD = "Карточки с номером {id} нет. Номера: bu
 EMPTY_SHORTLIST = "В шорт-листе пусто: в него попадают карточки с баллом 1 и выше."
 CHECKED = "Проверено карточек: {checked}, изменений: {changes}."
 REFRESH_STOPPED = (
-    "Kaspi не ответил ({error}): проверено {checked} из {total}. "
+    "Площадка не ответила ({error}): проверено {checked} из {total}. "
     "Проверенное сохранено, повторный запуск начнёт с остальных."
 )
 CHANGE_GONE = "«{title}»: нет в продаже"
@@ -90,6 +90,13 @@ CHANGE_BACK = "«{title}»: снова в продаже, {price}"
 CHANGE = "«{title}»: {changes}"
 CHANGE_DELIVERY = "доставка {old} → {new}"
 EXPORTED = "Шорт-лист: карточек {cards}."
+NO_LINKS = "В тексте нет ссылок на товары Ozon (ozon.kz/product/…)."
+IMPORTED = "Ссылок на товары: {links}; в «{section}» с баллом {mark}: {saved}."
+NOT_ON_SALE = "Не в продаже, пропущены: {skus}."
+IMPORT_STOPPED = (
+    "Ozon не ответил ({error}): импорт остановлен. "
+    "Сохранённое осталось, повторный запуск пройдёт все ссылки снова."
+)
 # What to do about a line, as the CLI names it; the «Подарки» screen names its own buttons
 # after the same lines.
 _HOW = {
@@ -101,6 +108,7 @@ _HOW = {
     EMPTY_SHORTLIST: " Поставить балл: buysmarter gifts mark.",
     TOTAL: " Смотреть: buysmarter gifts list.",
     OZON_ADDED: ' Собрать: buysmarter gifts collect "{title}".',
+    IMPORTED: " Смотреть: buysmarter gifts list --mark 3.",
 }
 
 gifts_app = typer.Typer(
@@ -637,8 +645,49 @@ def same(
         typer.launch(url)
 
 
+def import_lines(result: ozon_walk.ImportResult, where: str = "") -> list[tuple[str, str]]:
+    """What an import did as (line, style): style "" for news, else a warning colour."""
+    if not result.links:
+        return [(NO_LINKS, "yellow")]
+    lines = []
+    if result.saved or not result.error:
+        line = IMPORTED.format(
+            links=result.links,
+            section=ozon_walk.PICKED_TITLE,
+            mark=ozon_walk.PICKED_MARK,
+            saved=len(result.saved),
+        )
+        lines.append((line + where if result.saved else line, ""))
+    if result.skipped:
+        lines.append((NOT_ON_SALE.format(skus=", ".join(result.skipped)), "yellow"))
+    if result.error:
+        lines.append((IMPORT_STOPPED.format(error=result.error), "red"))
+    return lines
+
+
+@gifts_app.command("import")
+def import_links(
+    file: Annotated[
+        Path,
+        typer.Argument(
+            exists=True, dir_okay=False, help="Any text with ozon.kz/product/… links in it."
+        ),
+    ],
+) -> None:
+    """Store the Ozon products the file links to as cards you marked 3: your picked gifts."""
+    text = file.read_text(encoding="utf-8", errors="replace")
+    result = asyncio.run(ozon_walk.import_products(text))
+    for line, style in import_lines(result, _HOW[IMPORTED]):
+        if style:
+            _warn(line, style)
+        else:
+            console.print(escape(line), soft_wrap=True)
+    if result.error or not result.links:
+        raise typer.Exit(1)
+
+
 async def check_shortlist() -> showcase.ShortlistRefresh:
-    """Check the shortlist's prices and delivery dates at Kaspi."""
+    """Check the shortlist's prices and delivery dates at Kaspi and Ozon."""
     async with walk.kaspi_client() as client:
         return await showcase.refresh_shortlist(client)
 
@@ -656,7 +705,7 @@ def refresh_stopped(result: showcase.ShortlistRefresh) -> str:
 
 
 def _refresh() -> showcase.ShortlistRefresh:
-    """Check the shortlist at Kaspi and say what changed and whether Kaspi stopped it."""
+    """Check the shortlist at its sites and say what changed and whether a site stopped it."""
     result = asyncio.run(check_shortlist())
     for line in refresh_lines(result):
         console.print(escape(line), soft_wrap=True)
@@ -667,7 +716,7 @@ def _refresh() -> showcase.ShortlistRefresh:
 
 @gifts_app.command()
 def refresh() -> None:
-    """Check the shortlist's prices and delivery dates at Kaspi; list what changed."""
+    """Check the shortlist's prices and delivery dates at Kaspi and Ozon; list what changed."""
     result = _refresh()
     if not result.total:
         _warn(_how(EMPTY_SHORTLIST))
@@ -682,7 +731,7 @@ def export(
     ] = Path(),
     check: Annotated[
         bool,
-        typer.Option("--refresh/--no-refresh", help="Check the prices at Kaspi before writing."),
+        typer.Option("--refresh/--no-refresh", help="Check the prices before writing."),
     ] = True,
 ) -> None:
     """Write the shortlist as CSV and Markdown: title, price, link, mark, date, delivery."""

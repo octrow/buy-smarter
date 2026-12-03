@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator, Callable, Collection
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -22,6 +23,7 @@ from market_sources.base import RawOffer
 from market_sources.kaspi.client import BASE_URL as KASPI_URL
 from market_sources.kaspi.client import TIMEOUT_S, USER_AGENT, KaspiClient
 from market_sources.kaspi.parse import parse_offers
+from market_sources.ozon.source import OzonSource
 from market_sources.polite_http import PoliteClient
 from market_sources.wb.browser import search_url as wb_search_url
 from platformdirs import user_data_dir
@@ -129,7 +131,7 @@ class CardChange(BaseModel):
 
 
 class ShortlistRefresh(BaseModel):
-    """A refresh's outcome; ``error`` says why Kaspi stopped it before all ``total`` cards."""
+    """A refresh's outcome; ``error`` says why a site stopped it before all ``total`` cards."""
 
     total: int = 0
     checked: int = 0
@@ -361,34 +363,48 @@ async def _download_photo(
     on_photo(card.id, path)
 
 
-async def refresh_shortlist(client: KaspiClient) -> ShortlistRefresh:
-    """Ask Kaspi for every shortlist card's sellers: store the cheapest price, its delivery date
+async def refresh_shortlist(client: KaspiClient, ozon: Any | None = None) -> ShortlistRefresh:
+    """Ask the shortlist cards' sites for their price: store the cheapest, its delivery date
     and a price snapshot, and list what changed.
 
-    One request a card, the cards checked longest ago first: when Kaspi refuses or the network
-    fails the refresh stops, what it checked stays, and the next one begins with the rest.
+    One request a card, Kaspi's cards first, each site's checked longest ago first: when a site
+    refuses or the network fails the refresh stops, what it checked stays, and the next one
+    begins with the rest. Ozon (product page through ``ozon``, a browser) starts only when the
+    shortlist holds an Ozon card.
     """
     cards, _ = await list_cards(mark=SHORTLIST_MARK)
-    # ponytail: Ozon cards are not checked yet (Kaspi would call them sold out); their own check
-    # is step 3 of docs/tasks/2026-12-03-ozon-showcase.md.
-    cards = [card for card in cards if card.source == walk.SOURCE]
+    cards = sorted(cards, key=lambda c: (c.source != walk.SOURCE, c.collected_at))
     result = ShortlistRefresh(total=len(cards))
-    for card in sorted(cards, key=lambda c: c.collected_at):
-        try:
-            change = await _check(client, card)
-        except walk.WALK_ERRORS as exc:
-            logger.warning("Shortlist refresh stopped at %r: %r", card.product_code, exc)
-            result.error = walk.failure(exc)
-            break
-        result.checked += 1
-        if change is not None:
-            result.changes.append(change)
+    own = ozon is None
+    try:
+        for card in cards:
+            if card.source == ozon_walk.SOURCE and ozon is None:
+                ozon = ozon_walk.open_browser()
+                if ozon is None:
+                    result.error = ozon_walk.NO_BROWSER
+                    break
+            try:
+                change = await _check(client, ozon, card)
+            except walk.WALK_ERRORS as exc:
+                logger.warning("Shortlist refresh stopped at %r: %r", card.product_code, exc)
+                result.error = walk.failure(exc)
+                break
+            result.checked += 1
+            if change is not None:
+                result.changes.append(change)
+    finally:
+        if own and ozon is not None:
+            await ozon.aclose()
     return result
 
 
-async def _check(client: KaspiClient, card: ShowcaseCard) -> CardChange | None:
+async def _check(client: KaspiClient, ozon: Any, card: ShowcaseCard) -> CardChange | None:
     """Read one card's sellers, store its cheapest seller's values, and say what changed."""
-    sellers = await _sellers(client, card.product_code)
+    if card.source == ozon_walk.SOURCE:
+        sellers = await OzonSource(ozon).offers(card.product_code)
+        sellers = [offer for offer in sellers if offer.in_stock and offer.price > 0]
+    else:
+        sellers = await _sellers(client, card.product_code)
     best = min(sellers, key=lambda offer: offer.price, default=None)
     async with async_session() as session:
         await repo.save_card_check(

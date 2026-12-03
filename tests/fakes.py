@@ -229,3 +229,36 @@ class FakeOzonBrowser:
 
     async def aclose(self) -> None:
         self.closed = True
+
+
+class FakeOzonProduct:
+    """Ozon's product pages from one saved page (live, 2026-10). ``prices`` overrides the price
+    by sku, ``None`` taking the product off sale; ``fail_on`` (an index into ``calls``) raises
+    ``OzonBlocked`` there. ``calls`` is every path asked, ``closed`` after aclose."""
+
+    def __init__(self, *, fail_on: int | None = None) -> None:
+        self.page = json.loads((_OZON_SAMPLES / "product.json").read_text())
+        self.prices: dict[str, int | None] = {}
+        self.fail_on = fail_on
+        self.calls: list[str] = []
+        self.closed = False
+
+    async def fetch_json(self, path: str) -> dict[str, Any]:
+        from market_sources.ozon.browser import OzonBlocked
+
+        self.calls.append(path)
+        if self.fail_on == len(self.calls) - 1:
+            raise OzonBlocked(403, path)
+        sku = path.strip("/").rsplit("/", 1)[-1]
+        if sku not in self.prices:
+            return self.page
+        states = dict(self.page["widgetStates"])
+        key = next(k for k in states if k.startswith("webPrice-"))
+        price = json.loads(states[key])
+        new = self.prices[sku]
+        price.update(isAvailable=new is not None, price=f"{new or 0} ₸", cardPrice=None)
+        states[key] = json.dumps(price)
+        return {**self.page, "widgetStates": states}
+
+    async def aclose(self) -> None:
+        self.closed = True

@@ -182,7 +182,7 @@ def test_refresh_checks_the_shortlist_and_lists_what_changed(kaspi) -> None:
     kaspi.offer_prices[FLASHLIGHT_ID] = 1_300
     assert f"«{FLASHLIGHT}»: снова в продаже, 1 300 ₸" in _run("refresh")
     kaspi.fail_on = "offers"
-    assert "Kaspi не ответил (HTTP 429): проверено 0 из 2" in _run("refresh", code=1)
+    assert "Площадка не ответила (HTTP 429): проверено 0 из 2" in _run("refresh", code=1)
 
 
 def test_export_checks_the_prices_then_writes_the_shortlist_as_csv_and_markdown(
@@ -207,7 +207,7 @@ def test_export_checks_the_prices_then_writes_the_shortlist_as_csv_and_markdown(
     _run("export", "--out", str(tmp_path), "--no-refresh")
     assert kaspi.offer_calls == [FLASHLIGHT_ID]
     kaspi.fail_on = "offers"  # Kaspi is away: the stored shortlist is written all the same
-    assert "Kaspi не ответил (HTTP 429)" in _run("export", "--out", str(tmp_path))
+    assert "Площадка не ответила (HTTP 429)" in _run("export", "--out", str(tmp_path))
 
 
 def test_list_seen_gives_0_to_the_unmarked_cards_of_the_page_and_keeps_a_given_mark(kaspi) -> None:
@@ -276,3 +276,24 @@ def test_an_ozon_link_is_added_shown_and_walked_after_kaspi(kaspi, ozon) -> None
     assert f"{title}: карточек 16, запросов 2" in out
     assert kaspi.calls == [("", 0), (CAR_GOODS, 0), (SPORTS, 0)]  # the tree only: no Kaspi walk
     assert all(browser.closed for browser in ozon)
+
+
+def test_import_stores_the_linked_ozon_products_as_picked_gifts(tmp_path, monkeypatch) -> None:
+    from tests.fakes import FakeOzonProduct
+
+    from buysmarter.services import ozon_walk
+
+    browser = FakeOzonProduct()
+    browser.prices["222"] = None
+    monkeypatch.setattr(ozon_walk, "open_browser", lambda: browser)
+    monkeypatch.setattr(ozon_walk, "PAUSE_S", (0.0, 0.0))
+    links = tmp_path / "links.txt"
+    links.write_text("https://ozon.kz/product/a-111/\nhttps://ozon.kz/product/b-222/\n")
+
+    out = _run("import", str(links))
+
+    assert "Ссылок на товары: 2; в «Ozon: отобрано вручную» с баллом 3: 1." in out
+    assert "Не в продаже, пропущены: 222." in out
+    assert "gifts list --mark 3" in out and browser.closed
+    links.write_text("нет ссылок")
+    assert "нет ссылок на товары Ozon" in _run("import", str(links), code=1)

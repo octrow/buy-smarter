@@ -301,7 +301,7 @@ def test_refresh_checks_the_shortlist_and_lists_what_changed(qtbot, runner, kasp
     kaspi.fail_on = "offers"
     _click(qtbot, panel, panel.refresh_button)
 
-    assert "Kaspi не ответил (HTTP 429): проверено 0 из 2" in panel.trouble.text()
+    assert "Площадка не ответила (HTTP 429): проверено 0 из 2" in panel.trouble.text()
     assert panel.trouble.property("state") == "failed"
 
 
@@ -356,3 +356,25 @@ def test_an_ozon_link_in_the_field_becomes_a_section_of_the_tree(qtbot, runner, 
     title = "Ozon: Электроника, 3–5 000 ₸"
     assert panel.status.text() == how(gifts_cli.OZON_ADDED).format(title=title, priority=2)
     assert panel.ozon_link.text() == "" and _row(panel, title).text(PRIORITY) == "2"
+
+
+def test_a_file_of_ozon_product_links_becomes_picked_cards(qtbot, runner, monkeypatch, tmp_path):
+    from buysmarter.gui.screens import gift_panels
+    from buysmarter.services import ozon_walk
+    from tests.fakes import FakeOzonProduct
+
+    browser = FakeOzonProduct()
+    browser.prices["222"] = None
+    monkeypatch.setattr(ozon_walk, "open_browser", lambda: browser)
+    monkeypatch.setattr(ozon_walk, "PAUSE_S", (0.0, 0.0))
+    links = tmp_path / "links.txt"
+    links.write_text("https://ozon.kz/product/a-111/ https://ozon.kz/product/b-222/")
+    monkeypatch.setattr(gift_panels, "pick_links_file", lambda _parent: str(links))
+    panel = _walk_panel(qtbot, runner)
+
+    _click(qtbot, panel, panel.import_button)
+    _idle(qtbot, runner)
+
+    assert "с баллом 3: 1." in panel.status.text() and "на витрине" in panel.status.text()
+    assert panel.trouble.text() == gifts_cli.NOT_ON_SALE.format(skus="222")
+    assert _row(panel, ozon_walk.PICKED_TITLE).text(PRIORITY) == "0"

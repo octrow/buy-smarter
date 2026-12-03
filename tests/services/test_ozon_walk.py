@@ -8,7 +8,7 @@ from buysmarter.db.base import async_session
 from buysmarter.db.models import Card
 from buysmarter.services import catalog_walk as walk
 from buysmarter.services import ozon_walk
-from tests.fakes import OZON_CODE, OZON_LINK, FakeOzonBrowser
+from tests.fakes import OZON_CODE, OZON_LINK, FakeOzonBrowser, FakeOzonProduct
 
 
 @pytest.fixture(autouse=True)
@@ -107,3 +107,45 @@ async def test_without_a_browser_the_walk_stops_at_the_first_due_section(monkeyp
 
     assert result.stopped_at == plan[0].title
     assert result.error == ozon_walk.NO_BROWSER
+
+
+SKU = "1710439815"  # the saved product page's
+
+
+def test_product_links_are_read_from_any_text_once_each() -> None:
+    text = (
+        f"смотри https://ozon.kz/product/irrigator-pc-117-1-{SKU}/?sh=x и "
+        f"https://www.ozon.ru/product/{SKU}/, ещё ozon.kz/product/lampa-555/ "
+        "и раздел https://ozon.kz/category/elektronika-15500/"
+    )
+    assert ozon_walk.product_skus(text) == [SKU, "555"]
+
+
+async def test_an_import_stores_each_product_with_mark_3_in_the_picked_section() -> None:
+    browser = FakeOzonProduct()
+    browser.prices["555"] = None  # sold out: skipped
+    text = f"https://ozon.kz/product/x-{SKU}/ https://ozon.kz/product/y-555/"
+
+    result = await ozon_walk.import_products(text, browser)
+
+    assert browser.calls == [f"/product/{SKU}/", "/product/555/"]
+    assert (result.links, result.skipped, result.error) == (2, ["555"], None)
+    (card,) = await _cards()
+    assert (card.price, card.gift_mark, card.image_urls[0][:16]) == (
+        14_589,
+        3,
+        "https://ir.ozone",
+    )
+    (picked,) = [s for s in await ozon_walk.stored_sections() if s.code == ozon_walk.PICKED_CODE]
+    assert (card.section_id, picked.title) == (picked.id, "Ozon: отобрано вручную")
+    walked = await ozon_walk.collect([picked], browser=FakeOzonBrowser())
+    assert walked.walked == [] and walked.fresh == 0  # never walked
+
+
+async def test_a_block_stops_the_import_and_keeps_what_it_stored() -> None:
+    text = f"ozon.kz/product/{SKU}/ ozon.kz/product/555/ ozon.kz/product/777/"
+
+    result = await ozon_walk.import_products(text, FakeOzonProduct(fail_on=1))
+
+    assert (len(result.saved), result.error) == (1, "Ozon: OzonBlocked")
+    assert len(await _cards()) == 1

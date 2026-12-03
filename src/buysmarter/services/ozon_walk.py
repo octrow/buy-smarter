@@ -10,12 +10,16 @@ Terms (Catalog section, Catalog walk): CONTEXT.md.
 import asyncio
 import json
 import random
+import re
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+from market_sources.base import RawProduct
 from market_sources.ozon.browser import OzonBrowser
-from market_sources.ozon.parse import parse_search
+from market_sources.ozon.parse import _widget, parse_offer, parse_search
+from market_sources.ozon.source import product_path
+from pydantic import BaseModel, Field
 
 from buysmarter.config import get_settings
 from buysmarter.db import repo
@@ -40,6 +44,12 @@ PAGING_PARAMS = frozenset(
 CODE_LIMIT = 256  # CatalogSection.code
 PAUSE_S = (2.0, 4.0)  # between two answers of a walk: a browser is easier to spot than HTTP
 NO_BROWSER = "нет браузера для Ozon, проверка: buysmarter doctor"
+# Products the user picked by hand (`gifts import`): a section of its own, never walked.
+PICKED_CODE = "/picked"
+PICKED_TITLE = "Ozon: отобрано вручную"
+PICKED_MARK = 3  # a hand-picked product is a ready positive example
+# A product link of any Ozon site (the sku is the same on all), the sku the slug's last number.
+PRODUCT_LINK = re.compile(r"ozon\.[a-z]+/product/(?:[\w-]*-)?(\d+)(?![\w-])")
 
 
 class BadLink(ValueError):
@@ -155,6 +165,97 @@ def section_node(code: str, payload: dict[str, Any]) -> walk.SectionNode:
     )
 
 
+class ImportResult(BaseModel):
+    """`gifts import`: the titles stored, the skus whose page held no product on sale, and why
+    Ozon stopped the import (the rest of the links then wait for the next run)."""
+
+    links: int = 0
+    saved: list[str] = Field(default_factory=list)
+    skipped: list[str] = Field(default_factory=list)
+    error: str | None = None
+
+
+def product_skus(text: str) -> list[str]:
+    """The skus of every Ozon product link in ``text``, once each, in the text's order."""
+    return list(dict.fromkeys(PRODUCT_LINK.findall(text)))
+
+
+def product_card(sku: str, payload: dict[str, Any]) -> RawProduct | None:
+    """The product a product page shows; ``None`` when it is not on sale (no price).
+
+    A page with no product heading is no product page (an anti-bot page, a redirect): it stops
+    the import, as an unreadable answer stops a walk.
+    """
+    heading = _widget(payload, "webProductHeading") or {}
+    title = heading.get("title")
+    if not isinstance(title, str) or not title:
+        raise walk.UnexpectedAnswer(f"no product page for {sku}")
+    offer = parse_offer(payload, sku)
+    if offer is None or not offer.in_stock:
+        return None
+    gallery = _widget(payload, "webGallery") or {}
+    images = [i["src"] for i in gallery.get("images") or [] if isinstance(i, dict) and i.get("src")]
+    return RawProduct(
+        source=SOURCE,
+        product_id=sku,
+        title=title,
+        price=offer.price,
+        url=f"{get_settings().ozon_base_url}{product_path(sku)}",
+        image_url=images[0] if images else None,
+        image_urls=images,
+    )
+
+
+async def import_products(text: str, browser: Any | None = None) -> ImportResult:
+    """`gifts import`: every Ozon product link in ``text`` as a card of the picked section with
+    gift mark 3. A block stops the import; the cards stored so far stay."""
+    skus = product_skus(text)
+    result = ImportResult(links=len(skus))
+    if not skus:
+        return result
+    own = browser is None
+    browser = browser or open_browser()
+    if browser is None:
+        return result.model_copy(update={"error": NO_BROWSER})
+    try:
+        section = await _picked_section()
+        for index, sku in enumerate(skus):
+            if index:
+                await asyncio.sleep(random.uniform(*PAUSE_S))
+            try:
+                product = product_card(sku, await _answer(browser, product_path(sku)))
+            except walk.WALK_ERRORS as exc:
+                result.error = walk.failure(exc)
+                break
+            if product is None:
+                result.skipped.append(sku)
+                continue
+            async with async_session() as session:
+                card = await repo.save_card(session, section.id, product, index, None)
+                await repo.set_gift_marks(session, [card.id], PICKED_MARK)
+            result.saved.append(product.title)
+    finally:
+        if own:
+            await browser.aclose()
+    return result
+
+
+async def _picked_section() -> CatalogSection:
+    """The section of the hand-picked products, added on the first import; priority 0 (no walk)."""
+    node = walk.SectionNode(
+        code=PICKED_CODE,
+        title=PICKED_TITLE,
+        parent_code=None,
+        path=[PICKED_TITLE],
+        level=1,
+        count=0,
+        auto_priority=0,
+    )
+    async with async_session() as session:
+        await repo.upsert_sections(session, SOURCE, [node])
+    return next(s for s in await stored_sections() if s.code == PICKED_CODE)
+
+
 async def collect(
     plan: list[CatalogSection],
     on_section: Callable[[walk.SectionWalk], None] | None = None,
@@ -163,7 +264,9 @@ async def collect(
     """Walk the planned Ozon sections (``catalog_walk.planned`` of ``stored_sections``).
 
     The browser starts only when a section is due; without one the walk stops at the first.
+    The picked section has no page to walk: it is left out even at a priority the user gave it.
     """
+    plan = [s for s in plan if s.code != PICKED_CODE]
     due = [s for s in plan if not walk.is_fresh(s)]
     if not due:
         return walk.WalkResult(fresh=len(plan))

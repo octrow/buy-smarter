@@ -363,3 +363,36 @@ async def test_without_similar_one_card_of_a_kind_shows_but_the_shortlist_shows_
     assert [c.id for c in page] == [c.id for c in cards[3:6]]
     await showcase.mark_cards([c.id for c in lamps], 1)
     assert (await showcase.list_cards(mark=1, similar=False))[1] == len(lamps)
+
+
+async def test_a_refresh_checks_ozon_cards_on_their_product_page_after_kaspi() -> None:
+    from buysmarter.services import ozon_walk
+    from tests.fakes import FakeOzonProduct
+
+    kaspi = await _walked()
+    cards, _ = await showcase.list_cards()
+    await showcase.mark_cards([cards[0].id], 1)
+    await ozon_walk.import_products("ozon.kz/product/111/ ozon.kz/product/222/", FakeOzonProduct())
+    ozon = FakeOzonProduct()
+    ozon.prices.update({"111": 12_000, "222": None})
+
+    result = await showcase.refresh_shortlist(kaspi, ozon)
+
+    assert kaspi.offer_calls == [cards[0].product_code]  # Kaspi is not asked about Ozon cards
+    assert ozon.calls == ["/product/111/", "/product/222/"]
+    assert (result.checked, result.total, result.error) == (3, 3, None)
+    changes = {(c.old_price, c.new_price) for c in result.changes}
+    assert {(14_589, 12_000), (14_589, None)} <= changes
+    assert not ozon.closed  # the caller's browser
+
+
+async def test_a_refresh_without_a_browser_for_ozon_stops_at_its_first_card(monkeypatch) -> None:
+    from buysmarter.services import ozon_walk
+    from tests.fakes import FakeOzonProduct
+
+    await ozon_walk.import_products("ozon.kz/product/111/", FakeOzonProduct())
+    monkeypatch.setattr(ozon_walk, "open_browser", lambda: None)
+
+    result = await showcase.refresh_shortlist(FakeKaspiCatalog())
+
+    assert (result.checked, result.total, result.error) == (0, 1, ozon_walk.NO_BROWSER)
