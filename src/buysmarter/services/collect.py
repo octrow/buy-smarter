@@ -18,7 +18,7 @@ from market_sources.cities import kaspi_city_id, olx_city_id
 from market_sources.kaspi.client import KaspiClient
 from market_sources.kaspi.source import KaspiSource
 from market_sources.olx.source import OlxSource
-from market_sources.ozon.browser import OzonBrowser, OzonSessionExpired, ozon_state_path
+from market_sources.ozon.browser import OzonBrowser, OzonSessionExpired
 from market_sources.ozon.source import OzonSource
 from market_sources.wb.source import WbSource
 
@@ -50,7 +50,7 @@ from buysmarter.services.matching import (
     title_matches_category,
 )
 from buysmarter.services.olx_search import head_noun, olx_cheapest
-from buysmarter.services.ozon_browser import channel, search_browser
+from buysmarter.services.ozon_browser import channel, search_browser, set_aside_session
 from buysmarter.services.size_search import SizeLimits, sized_kaspi_search
 
 logger = logging.getLogger(__name__)
@@ -454,7 +454,7 @@ async def _collect_ozon(
     try:
         return await _ozon_pool(source, category, book, budget, specs_for)
     except OzonSessionExpired:
-        _set_aside_ozon_session()
+        set_aside_session()
         fresh = _ozon_source(get_settings().ozon_base_url)
         if fresh is None:  # only Chrome, which needs a session: run `ozon-setup`
             raise
@@ -463,14 +463,6 @@ async def _collect_ozon(
             return await _ozon_pool(fresh, category, book, budget, specs_for)
         finally:
             await aclose(fresh)
-
-
-def _set_aside_ozon_session() -> None:
-    """Rename the saved session (and its user-agent file) to ``*.expired``: kept, not used."""
-    state = ozon_state_path()
-    for path in (state, state.with_name(f"{state.name}.ua.json")):
-        if path.exists():
-            path.replace(path.with_name(f"{path.name}.expired"))
 
 
 async def _ozon_pool(

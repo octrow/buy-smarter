@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from market_sources.base import RawProduct
-from market_sources.ozon.browser import OzonBrowser
+from market_sources.ozon.browser import OzonBrowser, OzonSessionExpired
 from market_sources.ozon.parse import _widget, parse_offer, parse_search
 from market_sources.ozon.source import product_path
 from pydantic import BaseModel, Field
@@ -26,7 +26,7 @@ from buysmarter.db import repo
 from buysmarter.db.base import async_session, utcnow
 from buysmarter.db.models import CatalogSection
 from buysmarter.services import catalog_walk as walk
-from buysmarter.services.ozon_browser import channel, search_browser
+from buysmarter.services.ozon_browser import channel, search_browser, set_aside_session
 
 SOURCE = "ozon"
 HOSTS = frozenset({"ozon.kz", "www.ozon.kz"})
@@ -107,12 +107,29 @@ def next_path(payload: dict[str, Any]) -> str | None:
     return None
 
 
+class ShowcaseOzon(OzonBrowser):
+    """Ozon for the showcase. A saved session Ozon rejects is set aside and the page asked again
+    without it, on the browser that passes anonymously, as the search does (``_collect_ozon``)."""
+
+    async def fetch_json(self, path: str, retries: int = 1) -> dict:
+        try:
+            return await super().fetch_json(path, retries=retries)
+        except OzonSessionExpired:
+            set_aside_session()
+            browser = search_browser()
+            if browser is None:  # only Chrome, which needs a session: run `ozon-setup`
+                raise
+            await self.aclose()
+            self.state_path, self.channel = None, channel(browser)
+            return await super().fetch_json(path, retries=retries)
+
+
 def open_browser() -> OzonBrowser | None:
     """Ozon on the browser searches use; ``None`` when none starts here."""
     browser = search_browser()
     if browser is None:
         return None
-    return OzonBrowser(base_url=get_settings().ozon_base_url, channel=channel(browser))
+    return ShowcaseOzon(base_url=get_settings().ozon_base_url, channel=channel(browser))
 
 
 async def _answer(browser: Any, path: str) -> dict[str, Any]:

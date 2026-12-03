@@ -20,6 +20,14 @@ def channel(browser: str | None) -> str | None:
     return CHROME if browser == CHROME else None
 
 
+def set_aside_session() -> None:
+    """Rename the saved session (and its user-agent file) to ``*.expired``: kept, not used."""
+    state = ozon_state_path()
+    for path in (state, state.with_name(f"{state.name}.ua.json")):
+        if path.exists():
+            path.replace(path.with_name(f"{path.name}.expired"))
+
+
 def _probe(launch_channel: str | None) -> bool:
     try:
         import playwright

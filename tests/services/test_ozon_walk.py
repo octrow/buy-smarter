@@ -1,6 +1,7 @@
 """Ozon sections of the gift showcase on the tmp SQLite store; Ozon replays saved answers."""
 
 import pytest
+from market_sources.ozon.browser import OzonBrowser, OzonSessionExpired
 from sqlalchemy import select
 
 from buysmarter.db import repo
@@ -149,3 +150,26 @@ async def test_a_block_stops_the_import_and_keeps_what_it_stored() -> None:
 
     assert (len(result.saved), result.error) == (1, "Ozon: OzonBlocked")
     assert len(await _cards()) == 1
+
+
+async def test_a_rejected_saved_session_is_set_aside_and_the_page_asked_again_anonymously(
+    tmp_path, monkeypatch
+) -> None:
+    state = tmp_path / "ozon_state.json"
+    state.write_text("{}")
+    monkeypatch.setenv("OZON_STATE_PATH", str(state))
+    monkeypatch.setattr(ozon_walk, "search_browser", lambda: "chromium")
+    asked: list[tuple[str | None, str | None]] = []
+
+    async def fetch_json(self, path: str, retries: int = 1) -> dict:
+        asked.append((self.channel, self.state_path and self.state_path.name))
+        if self.state_path is not None:
+            raise OzonSessionExpired(403, path)
+        return {"widgetStates": {}}
+
+    monkeypatch.setattr(OzonBrowser, "fetch_json", fetch_json)
+    browser = ozon_walk.ShowcaseOzon(state_path=state, channel="chrome")
+
+    assert await browser.fetch_json("/product/1/") == {"widgetStates": {}}
+    assert asked == [("chrome", "ozon_state.json"), (None, None)]
+    assert not state.exists() and (tmp_path / "ozon_state.json.expired").exists()
