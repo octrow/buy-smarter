@@ -133,11 +133,18 @@ async def add_section(link: str, browser: Any | None = None) -> CatalogSection:
     finally:
         if own:
             await browser.aclose()
+    async with async_session() as session:
+        await repo.upsert_sections(session, SOURCE, [section_node(code, payload)])
+    return next(s for s in await stored_sections() if s.code == code)
+
+
+def section_node(code: str, payload: dict[str, Any]) -> walk.SectionNode:
+    """The section a link's first answer describes; an answer with no cards is refused."""
     if not parse_search(payload):
         raise BadLink("на странице по ссылке нет карточек")
     heading = (payload.get("seo") or {}).get("h1")
     title = section_title(code, heading if isinstance(heading, str) else None)
-    node = walk.SectionNode(
+    return walk.SectionNode(
         code=code,
         title=title,
         parent_code=None,
@@ -146,9 +153,6 @@ async def add_section(link: str, browser: Any | None = None) -> CatalogSection:
         count=0,  # Ozon does not say how many goods a link holds
         auto_priority=walk.DEFAULT_PRIORITY,
     )
-    async with async_session() as session:
-        await repo.upsert_sections(session, SOURCE, [node])
-    return next(s for s in await stored_sections() if s.code == code)
 
 
 async def collect(
