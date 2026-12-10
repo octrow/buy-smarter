@@ -1,5 +1,7 @@
 """Tests for the `doctor` command."""
 
+from typing import ClassVar
+
 from market_sources.ozon.browser import ozon_state_path
 from typer.testing import CliRunner
 
@@ -63,7 +65,7 @@ def test_no_browser_turns_ozon_off_and_suggests_google_chrome():
 
 
 class _RecordingOzonBrowser:
-    made: list = []
+    made: ClassVar[list] = []
 
     def __init__(self, **kwargs):
         self.made.append(kwargs)
