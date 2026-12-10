@@ -1,5 +1,7 @@
 """The weight rule: base + capability axes and shifts, clamped at 0, normalized to 100."""
 
+from typing import ClassVar
+
 import pytest
 
 from buysmarter.capabilities.base import Capability, overrides
@@ -23,7 +25,7 @@ class _Durability(Capability):
     name = "durability"
     axis_name = "durability"
     axis_weight = 10.0
-    weight_shifts = {"popularity": -20.0}
+    weight_shifts: ClassVar[dict[str, float]] = {"popularity": -20.0}
 
 
 def test_composition_numbers_reproduce_the_old_composition_table() -> None:
