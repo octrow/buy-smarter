@@ -403,7 +403,7 @@ async def _store_cosmetics() -> None:
 
 async def test_a_copy_left_by_the_alias_save_is_healed_once(monkeypatch, caplog) -> None:
     await _store_cosmetics()
-    brand, model = _cosmetics_books()
+    brand, _ = _cosmetics_books()
     learned = ModelBook(
         entries=[ModelEntry(canonical="Дифферин", brand="Galderma", aliases=["дифферин гель б/у"])]
     )
