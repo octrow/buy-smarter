@@ -134,7 +134,7 @@ async def test_resolution_matches_via_llm_when_substring_misses(monkeypatch) -> 
 
     monkeypatch.setattr(store_mod, "generate", _fake_generate)
 
-    got_brand, got_model = await resolve_books("sunscreen", use_llm=True)
+    got_brand, _got_model = await resolve_books("sunscreen", use_llm=True)
 
     assert got_brand is not None
     assert got_brand.tiers == {"La Roche-Posay": "A"}
