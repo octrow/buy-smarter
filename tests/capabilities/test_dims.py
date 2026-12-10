@@ -143,7 +143,7 @@ def test_goods_that_need_a_size_ask_for_it(query):
 
 
 def test_the_mattress_question_offers_the_usual_sizes_and_its_answer_is_read():
-    constraints, active = _active("матрас")
+    _, active = _active("матрас")
     question = active.question()
 
     assert question is not None and "160×200" in question.options
