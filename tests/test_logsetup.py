@@ -131,7 +131,7 @@ def test_default_log_file_lives_in_the_user_cache_dir_not_the_working_dir() -> N
     from buysmarter import logsetup
 
     expected = Path.home() / ".cache" / "buysmarter" / "logs" / "buysmarter.log"
-    assert logsetup._DEFAULT_LOG_PATH == expected
+    assert expected == logsetup._DEFAULT_LOG_PATH
 
 
 def test_log_file_dash_streams_info_to_stderr_without_a_file(tmp_path, monkeypatch, capsys) -> None:
