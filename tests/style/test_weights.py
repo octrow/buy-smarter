@@ -50,7 +50,7 @@ async def test_a_file_with_the_wrong_hash_is_not_kept(served, monkeypatch) -> No
     monkeypatch.setattr(weights, "FILES", broken)
 
     async with httpx.AsyncClient(transport=transport) as client:
-        with pytest.raises(weights.WeightsError, match="onnx/text.bin"):
+        with pytest.raises(weights.WeightsError, match=r"onnx/text\.bin"):
             await weights.download(client)
 
     assert weights.missing() == ["text"]
