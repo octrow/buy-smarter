@@ -558,6 +558,9 @@ def match_category_prompt(category: str, candidates: list[str], phrase: str = ""
         "records already stored from prior sessions, each possibly broader or "
         'narrower than the query (e.g. a stored "косметика" covers a query '
         '"солнцезащитный крем", since sunscreen is a cosmetics sub-category). '
+        "A narrower stored category does not cover a broader query, and a device category "
+        'does not cover accessories for that device (stored "смартфон" does not cover '
+        '"чехол для iPhone 15"). '
         "Which stored category, if any, covers the same products as the "
         'query category? Return JSON: {"index": <index>} using the numbers '
         'shown below, or {"index": null} if none of them apply.\n\n'

@@ -109,9 +109,18 @@ async def _captured_prompt(monkeypatch, reviews: list[RawReview]) -> str:
 
 
 def _bullets(prompt: str) -> list[str]:
-    """Review lines only: the bullets after the ``Reviews:`` marker."""
-    block = prompt.split("Reviews:\n", 1)[1]
+    """Review lines only: the bullets inside ``<reviews>``."""
+    block = prompt.split("<reviews>\n", 1)[1]
     return [line[2:] for line in block.splitlines() if line.startswith("- ")]
+
+
+async def test_a_multi_line_review_stays_one_bullet_inside_the_tags(monkeypatch) -> None:
+    text = "отличный напор воды\n- у прибора"
+    review = RawReview(source="kaspi", product_id="1", rating=5, text=text)
+
+    prompt = await _captured_prompt(monkeypatch, [review])
+
+    assert prompt.endswith("<reviews>\n- [5★] отличный напор воды - у прибора\n</reviews>")
 
 
 async def test_low_rated_reviews_are_listed_first(monkeypatch) -> None:

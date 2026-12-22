@@ -75,7 +75,8 @@ def extract_ingredients_prompt(
         "it contains and the concentration if stated. Map each substance to one "
         "of the known canonical names above when it matches (translate/normalize "
         "spellings, e.g. adapalene -> адапален). Return the concentration exactly "
-        'as written (e.g. "0,1%", "0.3%") or null if absent.\n\n'
+        'as written (e.g. "0,1%", "0.3%") or null if absent. It is the active '
+        "substance's concentration, not SPF, a discount or another ingredient's share.\n\n"
         'Return JSON: {"detections": [{"index": <int>, "substances": [<canonical '
         'name>, ...], "concentration": <string or null>}, ...]}, one per item.\n\n'
         f"{numbered}"

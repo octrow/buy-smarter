@@ -5,7 +5,7 @@ Two entry points, both routed through the mandatory LLM cache (``llm.adapter``):
 * ``generate_category_knowledge`` — builds knowledge for ANY category from the
   model's own knowledge. This is a deep-knowledge task (real reasoning over the
   brand landscape of an arbitrary category, incl. CIS-region brands on
-  Kaspi/Wildberries), so it uses real Sonnet 5.5 (the ``sonnet-sub`` combo) per the
+  Kaspi/Wildberries), so it uses real Sonnet 5.6 (the ``sonnet-sub`` combo) per the
   model policy in ``llm/adapter.py``.
 * ``extract_category_knowledge`` — pulls the same two books out of the user's own
   research notes (a markdown file). This is a mechanical extraction from supplied
@@ -44,7 +44,7 @@ from buysmarter.knowledge.store import (
 from buysmarter.llm.adapter import generate
 from buysmarter.services.official_stores import verify_store_floors
 
-# Deep-knowledge task with web search: Sonnet 5.5 through the OmniRoute "sonnet-sub"
+# Deep-knowledge task with web search: Sonnet 5.6 through the OmniRoute "sonnet-sub"
 # combo (the "sonnet" alias is the free stack), per the model policy in llm/adapter.py.
 GENERATE_KNOWLEDGE_MODEL = "sonnet-sub"
 # Extraction from user-supplied notes is mechanical — sonnet is enough.
@@ -101,32 +101,37 @@ def _normalize_type(category_type: str, ingredient_book: IngredientBook) -> str:
 
 # Web-search grounding (docs/PLAN.md "Ranking-фиксы"): parametric memory alone
 # goes stale fast for a fast-moving category — this preamble is prepended to
-# the generate prompt when ``web_search=True`` so the opus CLI call actually
+# the generate prompt when ``web_search=True`` so the CLI call actually
 # runs its built-in WebSearch tool before answering, instead of guessing from
-# training data. CLI-only (``llm.adapter.generate(cli_tools="WebSearch")``).
+# training data. The tool is CLI-only (``llm.adapter.generate(cli_tools="WebSearch")``):
+# an API-key route gets the same text without it, so the text covers both cases.
 _WEB_RESEARCH_GUIDE = (
-    "Before answering, run several web searches to ground this in the CURRENT "
-    "market (2026), not just what you already know:\n"
+    "If you have a web search tool, run several searches before answering, to ground this "
+    "in the CURRENT market, not just what you already know. If you have none, do not claim "
+    "to have searched: answer from your own knowledge and leave reference_price null and "
+    "official_stores and official_sellers empty. What to search for:\n"
     '1. "лучшие <category>" / "best <category>" rankings and reviews for the '
     "current year;\n"
     "2. availability and popular brands for this category on Kaspi.kz, Ozon "
     "and Wildberries specifically for Kazakhstan/CIS shoppers;\n"
     "3. known counterfeit-prone or fake/mimicked brand names in this "
     "category (e.g. spaced-out or homoglyph spellings of a real brand). "
-    "These must NOT get a tier — note in your reasoning that mimicked/"
-    "counterfeit spellings belong in NEITHER `tiers` NOR `aliases`;\n"
+    "These must NOT get a tier: a mimicked or counterfeit spelling belongs in "
+    "NEITHER `tiers` NOR `aliases`;\n"
     "4. current model lines with their codes/SKUs;\n"
     "5. for each tier A/B brand, its official Kazakhstan online store (e.g. "
     "puma.kz, adidas.kz) and the URL of that store's catalog page for this "
     "category, sorted by price ascending when the site supports it; and the "
     "seller names of its official store / distributor on Kaspi.kz and Ozon.kz;\n"
     "6. the official KZ price of the model lines you list.\n\n"
-    "Base tiers, aliases and model entries on what your searches actually "
-    "confirm; still omit anything you cannot verify this way.\n\n"
+    "With search results, base tiers, aliases and model entries on what they "
+    "confirm; omit what you cannot verify.\n\n"
 )
 
 _SCHEMA_GUIDE = (
-    "Return JSON with two objects, `brand_book` and `model_book`.\n\n"
+    "Return one JSON object with these top-level keys: `brand_book`, `model_book`, "
+    "`category_type`, `ingredient_book`, `benchmark_provider`, `rated_brands` ([] unless "
+    "the task above says how to fill it).\n\n"
     "`brand_book`:\n"
     "- `tiers`: map each well-known brand name to a trust tier string:\n"
     '  - "A" = clinically/expert-proven category leaders;\n'
@@ -135,6 +140,7 @@ _SCHEMA_GUIDE = (
     '  - "C" = budget but genuinely decent — do NOT include pure noname brands;\n'
     "  tiers rate trust and authenticity, not price: a big retailer's own budget "
     "brand with verified sellers is B, not C;\n"
+    "- `price_floors`: always {}; the app reads real prices from `official_stores` itself;\n"
     "- `aliases`: map alternate spellings to the canonical brand name, INCLUDING "
     'Cyrillic transliterations (e.g. "Сяоми" -> "Xiaomi", "Филипс" -> '
     '"Philips") and sub-brand names sold under their own label (e.g. "Mijia" -> '
@@ -205,9 +211,11 @@ def extract_prompt(category: str, notes: str) -> str:
     """Prompt asking the model to extract both books from the user's own notes."""
     return (
         f"Extract brand-trust and product-identity knowledge for the category "
-        f"{category!r} from the user's research notes below. Use ONLY facts "
-        "present in the notes; do not invent brands or models that are not "
-        "mentioned. A shop or marketplace where a product is sold (Kaspi, Ozon, "
+        f"{category!r} from the user's research notes below. Take brands, models, "
+        "prices, sellers and stores ONLY from the notes; do not add brands or models that "
+        "are not mentioned. Spelling aliases, counterfeit_risk, category_type, ingredient "
+        "aliases and benchmark_provider may come from your own knowledge. "
+        "A shop or marketplace where a product is sold (Kaspi, Ozon, "
         "Technodom, Sulpak, Mechta, a dealer's site) is NOT an official seller or store: "
         "fill `official_sellers` and `official_stores` only where the notes say outright "
         "that the seller or site is the brand's own or its official distributor; else "
@@ -249,7 +257,7 @@ _WEB_SEARCH_TIMEOUT = 600
 async def generate_category_knowledge(
     category: str, *, web_search: bool = True
 ) -> CategoryKnowledge:
-    """Generate books + type + ingredients for any category (Sonnet 5.5, cached).
+    """Generate books + type + ingredients for any category (Sonnet 5.6, cached).
 
     One call classifies the category and, for composition-driven ones,
     returns the ingredient book too — no extra LLM call (docs/PLAN.md).

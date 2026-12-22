@@ -209,7 +209,10 @@ def filter_relevant_prompt(category: str, titles: list[str]) -> str:
         "category. EXCLUDE accessories, spare parts, consumables, nozzles, "
         "batteries, chargers, cases, filters (unless the category itself is "
         "that kind of item) and anything unrelated to the "
-        'category. Return JSON: {"relevant_indices": [<index>, ...]} using the '
+        "category. Also EXCLUDE a product that lacks or contradicts a property the "
+        "category names (wired when it says wireless, over-ear when it says in-ear, "
+        "another model number when it names one). "
+        'Return JSON: {"relevant_indices": [<index>, ...]} using the '
         "numbers shown.\n\n"
         f"{numbered}"
     )

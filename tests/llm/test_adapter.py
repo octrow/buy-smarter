@@ -164,6 +164,20 @@ async def test_a_stored_key_routes_a_cli_model_to_its_provider(monkeypatch) -> N
     assert "temperature" not in completions.calls[0]  # GPT-5 models take only the default
 
 
+async def test_a_claude_key_route_sends_no_temperature(monkeypatch) -> None:
+    from buysmarter.llm import keys
+
+    monkeypatch.setattr(adapter, "claude_available", lambda: False)
+    keys.set_key("anthropic", "sk-stored")
+    completions = _FakeCompletions([_resp('{"name": "irrigator", "price": 1}')])
+    monkeypatch.setattr(adapter, "AsyncOpenAI", lambda **kw: _FakeClient(completions))
+
+    await adapter.generate("find one", Product, model="free-stack", settings=_cli_settings())
+
+    assert completions.calls[0]["model"].startswith("claude")
+    assert "temperature" not in completions.calls[0]
+
+
 async def test_a_web_search_call_prefers_the_cli_over_a_key_route(monkeypatch) -> None:
     from buysmarter.llm import keys
 

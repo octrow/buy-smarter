@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+
+- LLM prompts say what the code really does: the shoe or clothing size is no longer lost, reviews are marked as untrusted text, learning without a web search tool no longer claims to have searched.
+- A Claude API key works again: no temperature is sent, which current Claude models reject.
+
 ## [0.13.3] - 2026-11-05
 
 ### Changed

@@ -190,3 +190,8 @@ async def test_the_answers_provider_reaches_the_knowledge(monkeypatch):
     knowledge = await generate_category_knowledge("смартфон")
 
     assert knowledge.benchmark_provider == "kimovil"
+
+
+def test_the_schema_guide_names_every_key_of_the_answer():
+    for key in (*CategoryKnowledgeResult.model_fields, *BrandBook.model_fields):
+        assert f"`{key}`" in generate_module._SCHEMA_GUIDE, key

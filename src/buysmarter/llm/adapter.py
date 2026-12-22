@@ -59,7 +59,7 @@ CLI_COMBOS = frozenset({"sub-first", "free-stack", "hard", "sonnet-sub"})
 #             needs real reasoning over noisy/ambiguous input)
 # haiku and sonnet both resolve to the OmniRoute free-stack combo, so cheap call
 # sites name "free-stack" directly; classifications go to Jev first (llm/jev.py).
-# Real Sonnet 5.5 (the subscription, web search) is the "sonnet-sub" combo; opus is
+# Real Sonnet 5.6 (the subscription, web search) is the "sonnet-sub" combo; opus is
 # not used: category learning moved to sonnet-sub (2026-11-11, cost).
 
 
@@ -112,8 +112,9 @@ DEFAULT_MODEL_BY_PROVIDER = {
     "deepseek": "deepseek-chat",
 }
 _BY_NAME = {p.name: p for p in PROVIDERS.values()}
-# OpenAI reasoning models (GPT-5, o-series) reject any temperature but the default.
-_DEFAULT_TEMPERATURE_ONLY = ("gpt-5", "o1", "o3", "o4")
+# OpenAI reasoning models (GPT-5, o-series) and current Claude models reject any
+# temperature but the default.
+_DEFAULT_TEMPERATURE_ONLY = ("gpt-5", "o1", "o3", "o4", "claude")
 
 
 @dataclass(frozen=True)

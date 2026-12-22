@@ -203,3 +203,9 @@ def test_parse_query_prompt_moves_the_device_goods_are_for_to_fit_target() -> No
 
     assert "fit_target" in prompt
     assert '"product_type": "чехол", "fit_target": "iPhone 15"' in prompt
+
+
+def test_the_prompt_describes_every_field_of_the_schema() -> None:
+    """A field the prompt is silent about is filled by its name alone."""
+    for name in QueryConstraints.model_fields:
+        assert name in prompts._FIELDS, name

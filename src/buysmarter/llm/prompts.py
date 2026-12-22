@@ -35,7 +35,9 @@ _FIELDS = (
     "- intent: what kind of request it is, one of product, need, open, multi, service, "
     "unclear (see the examples)\n"
     "- search_phrase: the short Russian phrase to search the marketplaces for, with the "
-    "audience, size, model and substance the user named\n"
+    "audience, size, model and substance the user named; but a clothing or shoe size goes "
+    "to size, and a tyre or mattress size to dims, not here\n"
+    "- size: the clothing or shoe size the user named ('42', 'XL'), else null\n"
     "- product_type: the short canonical Russian name of the goods, WITHOUT audience, size, "
     "compatibility or theme (кроссовки, шампунь, зарядка, смартфон)\n"
     "- need: the problem a need request names, else null\n"
@@ -58,7 +60,10 @@ _FIELDS = (
     "- exclude_substances: substances the goods must NOT contain ('без сульфатов' -> "
     '["сульфаты"]), list; never in required_features\n'
     "- original_only: true when the user wants only the original (только оригинал), else "
-    "false; never in required_features or search_phrase\n\n"
+    "false; never in required_features or search_phrase\n"
+    "- gender: male, female or kids only when the request names who the goods are for with "
+    "words like мужские, женские, детские, else null\n"
+    "- trusted_brands_only, cross_market: always false (the app sets them)\n\n"
 )
 _RULES = (
     "CRITICAL: ``search_phrase`` and ``product_type`` MUST be in RUSSIAN — the language of "
@@ -92,7 +97,8 @@ _RULES = (
 )
 _EXAMPLES = (
     'Example: "мужские кроссовки 42" -> {"intent": "product", '
-    '"search_phrase": "мужские кроссовки", "product_type": "кроссовки", ...}\n'
+    '"search_phrase": "мужские кроссовки", "product_type": "кроссовки", '
+    '"size": "42", "gender": "male", ...}\n'
     'Example: "SPF 50 sunscreen for face" -> {"intent": "product", '
     '"search_phrase": "солнцезащитный крем для лица", "product_type": "солнцезащитный крем", '
     '"required_features": ["SPF 50"], ...}\n'
