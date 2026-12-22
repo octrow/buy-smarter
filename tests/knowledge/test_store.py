@@ -134,7 +134,7 @@ async def test_resolution_matches_via_llm_when_substring_misses(monkeypatch) -> 
 
     monkeypatch.setattr(store_mod, "generate", _fake_generate)
 
-    got_brand, got_model = await resolve_books("sunscreen", use_llm=True)
+    got_brand, _got_model = await resolve_books("sunscreen", use_llm=True)
 
     assert got_brand is not None
     assert got_brand.tiers == {"La Roche-Posay": "A"}
@@ -403,7 +403,7 @@ async def _store_cosmetics() -> None:
 
 async def test_a_copy_left_by_the_alias_save_is_healed_once(monkeypatch, caplog) -> None:
     await _store_cosmetics()
-    brand, model = _cosmetics_books()
+    brand, _ = _cosmetics_books()
     learned = ModelBook(
         entries=[ModelEntry(canonical="Дифферин", brand="Galderma", aliases=["дифферин гель б/у"])]
     )
