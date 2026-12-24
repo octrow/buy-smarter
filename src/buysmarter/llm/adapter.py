@@ -31,11 +31,11 @@ from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 from pydantic import BaseModel, ValidationError
 
 from buysmarter import telemetry
-from buysmarter.logsetup import register_log_secrets
 from buysmarter.config import Settings, get_settings
 from buysmarter.llm import keys
 from buysmarter.llm.cache import cache_key_for, get_cached, hash_text, store_cached
 from buysmarter.llm.models import LlmCache
+from buysmarter.logsetup import register_log_secrets
 
 logger = logging.getLogger(__name__)
 

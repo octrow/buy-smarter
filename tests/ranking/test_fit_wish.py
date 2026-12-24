@@ -1,4 +1,4 @@
-"""A clothing fit word ("relaxed", "оверсайз") is a wish to rank by, never a reason to drop a listing."""
+"""A clothing fit word ("relaxed", "оверсайз") is a wish to rank by, never a reason to drop."""
 
 import pytest
 

@@ -202,6 +202,26 @@ def _hidden(sections: list[CatalogSection]) -> set[int]:
     }
 
 
+def _shown_section_ids(
+    sections: list[CatalogSection], section: CatalogSection | None, *, shortlist: bool
+) -> list[int] | None:
+    """The sections to read cards from: ``section`` with those under it, without the hidden ones.
+
+    ``None`` means every section.
+    """
+    hidden = _hidden(sections)
+    if shortlist or (section and section.id in hidden):
+        hidden = set()  # the shortlist stays whole; a hidden section the user picked shows
+    if section is None:
+        return [s.id for s in sections if s.id not in hidden] if hidden else None
+    depth = len(section.path)
+    return [
+        s.id
+        for s in sections
+        if s.id not in hidden and s.source == section.source and s.path[:depth] == section.path
+    ]
+
+
 async def list_cards(
     *,
     section: CatalogSection | None = None,
@@ -227,22 +247,8 @@ async def list_cards(
             for source in (walk.SOURCE, ozon_walk.SOURCE)
             for s in await repo.list_sections(session, source)
         ]
-        hidden = _hidden(sections)
         shortlist = mark is not None and mark >= SHORTLIST_MARK
-        if shortlist or (section and section.id in hidden):
-            hidden = set()  # the shortlist stays whole; a hidden section the user picked shows
-        section_ids = None
-        if section is not None or hidden:
-            depth = len(section.path) if section else 0
-            section_ids = [
-                s.id
-                for s in sections
-                if s.id not in hidden
-                and (
-                    section is None
-                    or (s.source == section.source and s.path[:depth] == section.path)
-                )
-            ]
+        section_ids = _shown_section_ids(sections, section, shortlist=shortlist)
         if similar or shortlist:
             rows, total = await repo.list_cards(
                 session,
