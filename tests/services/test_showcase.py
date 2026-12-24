@@ -1,5 +1,6 @@
 """The showcase and the shortlist on the suite's tmp SQLite store; Kaspi replays saved responses."""
 
+import asyncio
 import csv
 import io
 from contextlib import asynccontextmanager
@@ -442,3 +443,55 @@ async def test_a_refresh_without_a_browser_for_ozon_stops_at_its_first_card(monk
     result = await showcase.refresh_shortlist(FakeKaspiCatalog())
 
     assert (result.checked, result.total, result.error) == (0, 1, ozon_walk.NO_BROWSER)
+
+
+async def test_an_ozon_answer_that_is_no_product_page_stops_the_refresh() -> None:
+    from buysmarter.services import ozon_walk
+    from tests.fakes import FakeOzonProduct
+
+    kaspi = await _walked()
+    await ozon_walk.import_products("ozon.kz/product/111/", FakeOzonProduct())
+    ozon = FakeOzonProduct()
+    ozon.page = {}
+
+    result = await showcase.refresh_shortlist(kaspi, ozon)
+
+    assert (result.checked, result.error, result.changes) == (0, "непонятный ответ", [])
+    assert [c.in_stock for c in (await showcase.list_cards(mark=1))[0]] == [True]
+
+
+async def test_a_turned_page_leaves_the_cards_over_its_price_cap_unmarked() -> None:
+    await _walked()
+    every, _ = await showcase.list_cards()
+    lamps = [c.id for c in every if showcase.kind(c.title) == "фонарь"]
+    async with async_session() as session:
+        await session.execute(update(Card).where(Card.id.in_(lamps)).values(price=3_000))
+        await session.execute(update(Card).where(Card.id == lamps[-1]).values(price=9_000))
+        await session.commit()
+
+    assert await showcase.mark_seen(lamps[:1], kinds=True, cap=5_000) == len(lamps) - 1
+
+    assert (await _card(lamps[-1])).gift_mark is None  # the page never counted it
+
+
+async def test_a_photo_gone_from_the_site_does_not_stop_the_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _walked()
+    cards, _ = await showcase.list_cards(limit=3)
+    gone = cards[0].image_urls[0]
+
+    class _OneGone(_Photos):
+        async def get(self, url: str) -> httpx.Response:
+            if url == gone:
+                request = httpx.Request("GET", url)
+                raise httpx.HTTPStatusError("404", request=request, response=httpx.Response(404))
+            await asyncio.sleep(0.01)  # the refusal comes before the other answers
+            return await super().get(url)
+
+    _photo_client(monkeypatch, _OneGone())
+    shown: dict[int, Path] = {}
+
+    await showcase.load_photos(cards, shown.__setitem__)
+
+    assert set(shown) == {c.id for c in cards[1:]}

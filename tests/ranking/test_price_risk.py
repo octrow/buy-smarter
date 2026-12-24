@@ -143,8 +143,12 @@ def test_a_high_risk_brand_gets_no_harsher_price_verdict_but_a_warning():
 
 
 def test_an_outlet_or_sale_softens_a_deep_gap_to_low_risk():
-    outlet = _FAKE_ADIDAS.model_copy(update={"title": "Adidas Samba OUTLET"})
-    liquidation = _FAKE_ADIDAS.model_copy(update={"best_seller": "Ликвидация склада"})
+    outlet = _FAKE_ADIDAS.model_copy(
+        update={"title": "Adidas Samba OUTLET", "counterfeit_risk": "normal"}
+    )
+    liquidation = _FAKE_ADIDAS.model_copy(
+        update={"best_seller": "Ликвидация склада", "counterfeit_risk": "low"}
+    )
 
     assert price_risk(outlet, _MARKET)[0] is Risk.LOW
     assert price_risk(liquidation, _MARKET)[0] is Risk.LOW
@@ -156,3 +160,10 @@ def test_a_sale_word_does_not_soften_a_high_risk_brand():
     )
 
     assert price_risk(fake_sale, _MARKET)[0] is Risk.SUSPICIOUS
+
+
+def test_a_sale_word_softens_nothing_while_the_brands_counterfeit_risk_is_unknown():
+    sale = _FAKE_ADIDAS.model_copy(update={"title": "Adidas Samba SALE распродажа"})
+
+    assert sale.counterfeit_risk is None
+    assert price_risk(sale, _MARKET)[0] is Risk.SUSPICIOUS

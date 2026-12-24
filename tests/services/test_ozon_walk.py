@@ -174,3 +174,50 @@ async def test_a_rejected_saved_session_is_set_aside_and_the_page_asked_again_an
     assert await browser.fetch_json("/product/1/") == {"widgetStates": {}}
     assert asked == [("chrome", "ozon_state.json"), (None, None)]
     assert not state.exists() and (tmp_path / "ozon_state.json.expired").exists()
+
+
+async def test_a_first_answer_that_is_no_page_stops_the_walk_and_leaves_the_section_due() -> None:
+    plan = [await ozon_walk.add_section(OZON_LINK, FakeOzonBrowser())]
+    browser = FakeOzonBrowser()
+    browser.first = {}
+
+    result = await ozon_walk.collect(plan, browser=browser)
+
+    assert (result.walked, result.stopped_at) == ([], plan[0].title)
+    assert not walk.is_fresh((await ozon_walk.stored_sections())[0])
+
+
+@pytest.mark.parametrize("call", ["fetch_json", "post_json"])
+async def test_a_network_failure_in_the_browser_stops_the_work_like_a_block(
+    monkeypatch, call: str
+) -> None:
+    from playwright.async_api import Error
+
+    async def reset(self, *args, **kwargs) -> dict:
+        raise Error("Page.goto: net::ERR_CONNECTION_RESET")
+
+    monkeypatch.setattr(OzonBrowser, call, reset)
+    browser = ozon_walk.ShowcaseOzon()
+
+    with pytest.raises(walk.WALK_ERRORS):
+        await getattr(browser, call)("/product/1/", *([{}] if call == "post_json" else []))
+
+
+async def test_a_section_whose_goods_ran_out_is_walked_and_blocks_no_other() -> None:
+    plan = [await ozon_walk.add_section(OZON_LINK, FakeOzonBrowser())]
+    browser = FakeOzonBrowser()
+    browser.first = {"seo": {"h1": "Электроника"}, "widgetStates": {}}
+
+    result = await ozon_walk.collect(plan, browser=browser)
+
+    assert ([w.cards for w in result.walked], result.stopped_at) == ([0], None)
+
+
+async def test_an_answer_that_is_not_an_object_stops_the_work(monkeypatch) -> None:
+    async def fetch_json(self, path: str, retries: int = 1) -> list:
+        return []
+
+    monkeypatch.setattr(OzonBrowser, "fetch_json", fetch_json)
+
+    with pytest.raises(walk.UnexpectedAnswer):
+        await ozon_walk.product_offers(ozon_walk.ShowcaseOzon(), SKU)

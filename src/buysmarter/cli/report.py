@@ -338,11 +338,14 @@ def found_line(counts: Counter[str]) -> str:
     return f"Найдено предложений: {new}{olx}."
 
 
+WB_REGION_HINT = "Если Chrome запущен, выберите на сайте WB регион Казахстан: нужны цены в тенге."
+
+
 def failed_source_notes(result: RecommendResult) -> list[str]:
     """A line per marketplace whose search failed, as the app's «Не удалось проверить»."""
     return [
         f"{source_label(name)}: ошибка — его предложений нет в отчёте (подробности в логе)."
-        + (f" {WB_START_HINT}." if name == "wb" else "")
+        + (f" {WB_START_HINT}. {WB_REGION_HINT}" if name == "wb" else "")
         for name in result.failed_sources
     ]
 

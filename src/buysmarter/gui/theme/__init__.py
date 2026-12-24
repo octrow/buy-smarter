@@ -7,6 +7,7 @@ contrast test checks every text/background pair. The scheme follows the OS and r
 import logging
 import os
 from collections.abc import Callable
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, Slot
@@ -311,7 +312,7 @@ class Prose(QLabel):
     """
 
     def __init__(self, text: str = "") -> None:
-        super().__init__(text, wordWrap=True)
+        super().__init__(text, wordWrap=True, textFormat=Qt.TextFormat.PlainText)
         self.setMaximumWidth(PROSE_MAX_PX)
 
     def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt's name
@@ -320,9 +321,22 @@ class Prose(QLabel):
         return super().heightForWidth(min(width, self.maximumWidth()))
 
 
+def plain_label(text: str) -> QLabel:
+    """A wrapping label that never reads its text as markup: a seller writes the titles, and an
+    ``<img>`` in one would open a file or ask a server."""
+    return QLabel(text, wordWrap=True, textFormat=Qt.TextFormat.PlainText)
+
+
+def plain_tip(text: str) -> str:
+    """``text`` for a tooltip, shown as it is: Qt has no plain-text mode there, only a guess."""
+    if "<" not in text:  # no tag, so Qt reads it as plain
+        return text
+    return f"<qt>{escape(text).replace('\n', '<br>')}</qt>"
+
+
 def caption(text: str = "") -> QLabel:
     """A small muted line that wraps: a field's label, a hint under a row."""
-    label = QLabel(text, wordWrap=True)
+    label = plain_label(text)
     set_state(label, "role", "caption")
     return label
 

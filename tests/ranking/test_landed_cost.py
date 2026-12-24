@@ -121,3 +121,18 @@ def test_the_users_own_bank_margin_and_cargo_rate_replace_the_defaults():
         ("конвертация", 1_050),
         ("карго", 1_000),
     ]
+
+
+def test_the_comparison_takes_a_barred_offer_only_when_the_marketplace_has_no_other():
+    from buysmarter.ranking.flags import SUSPICIOUS_PRICE_CON
+    from buysmarter.ranking.landed_cost import market_rows
+
+    def fake(source: str, pid: str, score: float):
+        scored = _scored(source, pid, 9_000, score)
+        return scored.model_copy(update={"cons": [SUSPICIOUS_PRICE_CON]})
+
+    ranked = [fake("kaspi", "k1", 72), _scored("kaspi", "k2", 48_000, 67), fake("ozon", "o1", 60)]
+
+    rows = market_rows(ranked, "кроссовки", {})
+
+    assert [r.offer.candidate.source_product_id for r in rows] == ["o1", "k2"]

@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 from buysmarter.cli import gifts as cli
 from buysmarter.db.models import CatalogSection
 from buysmarter.gui.bridge import CoreRunner, Job, in_turn
-from buysmarter.gui.theme import PAGE_GAP, SPACE, Prose, caption, card_body, set_state
+from buysmarter.gui.theme import PAGE_GAP, SPACE, Prose, caption, card_body, plain_tip, set_state
 from buysmarter.services import catalog_walk as walk
 from buysmarter.services import ozon_walk, showcase
 
@@ -381,7 +381,7 @@ class _Tree(QTreeWidget):
             (item.parent() or root).removeChild(item)
         above.addChild(item)
         # A title too long for its column ends in an ellipsis: the whole path is here.
-        item.setToolTip(0, walk.PATH_SEPARATOR.join(section.path))
+        item.setToolTip(0, plain_tip(walk.PATH_SEPARATOR.join(section.path)))
 
     def code(self) -> str | None:
         """The current section's code."""

@@ -8,6 +8,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 - LLM prompts say what the code really does: the shoe or clothing size is no longer lost, reviews are marked as untrusted text, learning without a web search tool no longer claims to have searched.
 - A Claude API key works again: no temperature is sent, which current Claude models reject.
+- WB prices in rubles no longer pass for tenge: WB is reported as failed, with a hint to set its region to Kazakhstan.
+- A word like "sale" in the title no longer hides a likely fake when the brand's counterfeit risk is unknown.
+- The marketplace comparison shows a likely fake only when the marketplace has nothing else.
+- Gifts: an empty Ozon answer or a dropped connection stops the walk or the refresh instead of marking goods out of stock or crashing.
+- Gifts: turning a page under a price cap no longer gives 0 to dearer cards you did not see.
+- Gifts: one deleted photo no longer stops the others.
+- The app shows markup in a seller's title as text.
 
 ## [0.13.3] - 2026-11-05
 

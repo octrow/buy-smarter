@@ -44,6 +44,21 @@ _EMPTY = "Пока нет сохранённых поисков — отчёт �
 type ListReports = Callable[[], list[Path]]
 
 
+# Sellers write the titles in a report: their tags stay text.
+_MARKDOWN = (
+    QTextDocument.MarkdownFeature.MarkdownDialectGitHub
+    | QTextDocument.MarkdownFeature.MarkdownNoHTML
+)
+
+
+class _ReportView(QTextBrowser):
+    """A saved report. It has no pictures of its own, so one in a seller's title loads nothing:
+    neither a local file nor another server's."""
+
+    def loadResource(self, kind: int, url: QUrl | str) -> None:  # noqa: N802 - Qt's name
+        return None
+
+
 def _report_item(path: Path) -> QListWidgetItem:
     label = report_label(path)
     item = QListWidgetItem(label.replace(" — ", "\n", 1))
@@ -158,7 +173,7 @@ class SavedScreen(QWidget):
         self.reports.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.reports.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.reports.currentItemChanged.connect(self._show)
-        self.view = QTextBrowser(openExternalLinks=True)
+        self.view = _ReportView(openExternalLinks=True)
         # A file hash or a long URL in a cell would push the page wider than the card; wrapped
         # anywhere, only a 100%-wide table's 1px border is left over, not worth a scroll bar.
         self.view.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
@@ -210,7 +225,7 @@ class SavedScreen(QWidget):
             return
         path: Path = item.data(_PATH_ROLE)
         try:
-            self.view.setMarkdown(report_text(path))
+            self.view.document().setMarkdown(report_text(path), _MARKDOWN)
             style_report(self.view.document(), current_palette())
         except OSError as exc:
             logger.warning("Saved report %s not read: %r", path, exc)

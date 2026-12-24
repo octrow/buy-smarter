@@ -5,8 +5,9 @@ seller promos), so "cheaper than official" alone proves nothing. The bigger the
 gap, the likelier a fake: mild gaps lower confidence, deep ones bar the listing
 from every role (docs/review/2026-10-21-2354/img_10-review.md, item 2). Used
 marketplaces (OLX) are exempt: a private seller's price can be anything. An outlet
-or clearance word softens a deep gap to a mild one, except for a brand faked en
-masse, which instead carries a warning on every listing not sold by the brand.
+or clearance word softens a deep gap to a mild one, but only for a brand whose
+counterfeit risk is known to be normal or low. A brand faked en masse carries a
+warning on every listing not sold by the brand.
 """
 
 import re
@@ -68,10 +69,11 @@ def price_risk(candidate: Candidate, market: MarketContext) -> tuple[Risk, float
 def _clearance(candidate: Candidate) -> bool:
     """An outlet or clearance sale says why a genuine item is deeply cheap.
 
-    Not for a brand faked en masse: its fakes put "sale" in the title too.
+    Only for a brand known not to be faked en masse: such a brand's fakes put "sale" in the
+    title too, and a brand of unknown risk may be one.
     """
     # ponytail: words only; a seller's real outlet status needs the brand book.
-    if candidate.counterfeit_risk == "high":
+    if candidate.counterfeit_risk not in ("normal", "low"):
         return False
     text = f"{candidate.title} {candidate.best_seller or ''}"
     return _CLEARANCE_RE.search(text) is not None

@@ -76,7 +76,15 @@ from buysmarter.gui.screens.alternatives import (
 from buysmarter.gui.screens.search import SearchRun
 from buysmarter.gui.style_votes import StyleVotes
 from buysmarter.gui.tables import FitTableView, FitTableWidget, stretch_column
-from buysmarter.gui.theme import CONTENT_MAX_WIDTH, PAGE_GAP, SPACE, Prose, card_body, set_state
+from buysmarter.gui.theme import (
+    CONTENT_MAX_WIDTH,
+    PAGE_GAP,
+    SPACE,
+    Prose,
+    card_body,
+    plain_label,
+    set_state,
+)
 from buysmarter.knowledge.generate import learn_category
 from buysmarter.knowledge.seller_questions import Body
 from buysmarter.ranking.authenticity import authenticity
@@ -138,7 +146,7 @@ def _category(result: RecommendResult) -> str:
 
 
 def _label(text: str, *, name: str = "", role: str = "", state: str = "") -> QLabel:
-    label = QLabel(text, wordWrap=True) if name else Prose(text)  # a heading runs the full width
+    label = plain_label(text) if name else Prose(text)  # a heading runs the full width
     if name:
         label.setObjectName(name)
     for prop, value in (("role", role), ("state", state)):

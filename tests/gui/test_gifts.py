@@ -328,3 +328,30 @@ def test_k_searches_an_ozon_cards_title_on_kaspi_and_a_cards_own_site_is_no_sear
 
     (url,) = opened
     assert url == f"https://kaspi.kz/shop/search/?text={quote(ozon.title)}"
+
+
+def test_a_turned_page_under_a_price_cap_marks_no_card_over_it(qtbot, runner, walked, monkeypatch):
+    caps: list[int | None] = []
+
+    async def mark_seen(card_ids, *, kinds=False, cap=None) -> int:
+        caps.append(cap)
+        return 0
+
+    monkeypatch.setattr(showcase, "mark_seen", mark_seen)
+    query = {**gifts_screen._NO_FILTERS, "cap": 2_000}
+
+    asyncio.run(gifts_screen._page_after(query, gifts_screen._Turn([1], 0, 0)))
+
+    assert caps == [2_000]
+
+
+def test_markup_in_a_title_is_shown_as_text(qtbot, walked):
+    title = 'Кружка <img src="/etc/x.png"> <b>1</b>'
+    tile = gifts_screen._Tile(walked[0].model_copy(update={"title": title, "section": title}))
+    qtbot.addWidget(tile)
+
+    labels = [label for label in tile.findChildren(QLabel) if "<img" in label.text()]
+
+    assert len(labels) == 2  # the title, the section
+    assert {label.textFormat() for label in labels} == {Qt.TextFormat.PlainText}
+    assert "<img" not in tile.toolTip() and "&lt;img" in tile.toolTip()

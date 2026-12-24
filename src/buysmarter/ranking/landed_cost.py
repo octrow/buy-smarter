@@ -25,6 +25,7 @@ from buysmarter.knowledge.landed_cost_rules import (
     Route,
 )
 from buysmarter.ranking.models import Candidate, ScoredCandidate
+from buysmarter.ranking.selection import is_barred
 
 KZT = "KZT"
 
@@ -141,10 +142,11 @@ def market_rows(
 ) -> list[MarketRow]:
     """The best-ranked offer of every marketplace, cheapest to the door first.
 
+    An offer barred from the roles (a likely fake) stands only for a marketplace with no other.
     An offer priced in a currency ``rates`` lacks is left out, not guessed.
     """
     firsts: dict[str, ScoredCandidate] = {}
-    for scored in ranked:
+    for scored in sorted(ranked, key=is_barred):  # stable: the ranking order stays within each
         currency = scored.candidate.currency
         if scored.candidate.price > 0 and (currency == KZT or currency in rates):
             firsts.setdefault(scored.candidate.source, scored)

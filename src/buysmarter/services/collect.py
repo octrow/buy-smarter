@@ -55,6 +55,11 @@ from buysmarter.services.size_search import SizeLimits, sized_kaspi_search
 
 logger = logging.getLogger(__name__)
 
+
+class ForeignPrices(Exception):
+    """A marketplace answered in a currency the ranking pool does not count in."""
+
+
 # A product to persist: the raw listing, its specs and its seller offers.
 ProductRow = tuple[RawProduct, dict[str, str], list[RawOffer]]
 
@@ -84,6 +89,8 @@ _OZON_SPECS_FOR_SIZED = _OZON_MAX_CARDS
 # many new ones across the whole ~50-result pool, and OlxSource serves specs
 # from its search cache (no per-listing HTTP), so we scan the full pool.
 _OLX_MAX_CARDS = 400  # the relevance searches, then the cheapest-first pages
+
+_POOL_CURRENCY = "KZT"  # what ranking, budget and price history count in
 
 ALL_SOURCES = ("kaspi", "ozon", "olx", "wb")
 # What a search asks when nothing is chosen: WB needs the user's Chrome running (the
@@ -494,8 +501,15 @@ async def _ozon_pool(
 async def _collect_wb(
     source: ProductSource, category: str, book: BrandBook | None
 ) -> tuple[list[Candidate], list[ProductRow]]:
-    """WB: one search through the user's Chrome; each card's offer comes with it (no extra nav)."""
+    """WB: one search through the user's Chrome; each card's offer comes with it (no extra nav).
+
+    WB prices in the currency of the region set in that browser. Ranking, budget and price history
+    are in tenge, so any other currency fails the source.
+    """
     products = await source.search(category)
+    foreign = {p.currency for p in products} - {_POOL_CURRENCY}
+    if foreign:
+        raise ForeignPrices(f"WB prices are in {', '.join(sorted(foreign))}, not {_POOL_CURRENCY}")
     on_category = [p for p in products if matches_category_or_stripped(p.title, category, book)]
     candidates: list[Candidate] = []
     rows: list[ProductRow] = []

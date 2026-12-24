@@ -336,3 +336,18 @@ def test_a_chinese_offer_gets_a_seller_question_filled_with_the_measurements(qtb
     copy = next(b for b in screen.widget().findChildren(QPushButton) if b.text() == "Скопировать")
     copy.click()
     assert "胸围100厘米" in QApplication.clipboard().text()
+
+
+def test_markup_in_a_sellers_title_is_shown_as_text(result):
+    from buysmarter.gui.screens.alternatives import PRODUCT_COLUMN, AlternativesModel
+    from buysmarter.gui.screens.report import _label
+
+    title = 'Кружка <img src="/etc/x.png">'
+    scored = result.recommendation.ranked[0]
+    scored = scored.model_copy(
+        update={"candidate": scored.candidate.model_copy(update={"title": title})}
+    )
+
+    assert "<img" not in (AlternativesModel._tooltip(scored, PRODUCT_COLUMN) or "")
+    assert _label(title).textFormat() == Qt.TextFormat.PlainText
+    assert _label(title, name="bestTitle").textFormat() == Qt.TextFormat.PlainText

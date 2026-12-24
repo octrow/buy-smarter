@@ -793,6 +793,7 @@ def test_a_failed_wb_says_how_to_start_its_chrome() -> None:
     wb, ozon = failed_source_notes(result)
 
     assert "--remote-debugging-port=9222" in wb
+    assert "регион Казахстан" in wb  # its prices came in another currency
     assert "remote-debugging" not in ozon
 
 

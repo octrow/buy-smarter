@@ -23,7 +23,6 @@ from market_sources.base import RawOffer
 from market_sources.kaspi.client import BASE_URL as KASPI_URL
 from market_sources.kaspi.client import TIMEOUT_S, USER_AGENT, KaspiClient
 from market_sources.kaspi.parse import parse_offers
-from market_sources.ozon.source import OzonSource
 from market_sources.polite_http import PoliteClient
 from market_sources.wb.browser import search_url as wb_search_url
 from platformdirs import user_data_dir
@@ -302,17 +301,20 @@ def same_elsewhere(title: str, source: str = walk.SOURCE) -> dict[str, str]:
     return searches
 
 
-async def mark_seen(card_ids: Collection[int], *, kinds: bool = False) -> int:
+async def mark_seen(
+    card_ids: Collection[int], *, kinds: bool = False, cap: int | None = None
+) -> int:
     """A page the user turned: its cards without a gift mark get 0; returns how many did.
 
     A mark the user gave stays, also one written while the page was being turned. With
     ``kinds`` the page showed one card of a kind: an unmarked one stands for its kind, so the
-    unmarked cards of its kind in its section, the «ещё N похожих», get 0 with it.
+    unmarked cards of its kind in its section, the «ещё N похожих», get 0 with it. ``cap`` is the
+    page's price cap: the cards over it were not among those N and stay unmarked.
     """
     async with async_session() as session:
         ids = set(card_ids)
         if kinds:
-            unmarked = await repo.list_card_titles(session, unmarked=True)
+            unmarked = await repo.list_card_titles(session, cap=cap, unmarked=True)
             seen = {(section, kind(title)) for i, section, title in unmarked if i in ids}
             ids = {i for i, section, title in unmarked if (section, kind(title)) in seen}
         return await repo.mark_unmarked_cards(session, ids, SEEN_MARK)
@@ -343,8 +345,9 @@ async def load_photos(
 
     A photo not on disk yet is downloaded first, a few at a time in the cards' order and without
     pauses (the photos are on a static CDN), and stays on disk: a card shown once keeps its picture
-    when the product is gone. When Kaspi refuses, the network fails or the answer is no picture,
-    the downloads stop and the rest stay without one until the next show.
+    when the product is gone. A photo the site no longer has (404) is skipped. When Kaspi refuses,
+    the network fails or the answer is no picture, the downloads stop and the rest stay without
+    one until the next show.
     """
     missing: list[tuple[ShowcaseCard, Path]] = []
     for card in cards:
@@ -383,8 +386,14 @@ async def photo_client() -> AsyncIterator[PoliteClient]:
 async def _download_photo(
     client: PoliteClient, card: ShowcaseCard, path: Path, on_photo: Callable[[int, Path], None]
 ) -> None:
-    """Download the card's first photo into its file and name it; a failure raises."""
-    response = await client.get(card.image_urls[0])
+    """Download the card's first photo into its file and name it; a failure but a 404 raises."""
+    try:
+        response = await client.get(card.image_urls[0])
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code != httpx.codes.NOT_FOUND:
+            raise
+        logger.info("Photo of %r is gone from the site", card.product_code)
+        return
     # A 200 that is no picture (an anti-bot page, an empty body) kept as the photo would never
     # be asked for again.
     kind = response.headers.get("content-type", "")
@@ -435,8 +444,7 @@ async def refresh_shortlist(client: KaspiClient, ozon: Any | None = None) -> Sho
 async def _check(client: KaspiClient, ozon: Any, card: ShowcaseCard) -> CardChange | None:
     """Read one card's sellers, store its cheapest seller's values, and say what changed."""
     if card.source == ozon_walk.SOURCE:
-        sellers = await OzonSource(ozon, delivery=True).offers(card.product_code)
-        sellers = [offer for offer in sellers if offer.in_stock and offer.price > 0]
+        sellers = await ozon_walk.product_offers(ozon, card.product_code)
     else:
         sellers = await _sellers(client, card.product_code)
     best = min(sellers, key=lambda offer: offer.price, default=None)

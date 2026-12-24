@@ -13,6 +13,7 @@ from PySide6.QtCore import (
 from buysmarter.cli.report import row_reason, tier_cell
 from buysmarter.gui.labels import BEST_ROLE, ROLE_LABELS, axis_label, clean_title, source_label
 from buysmarter.gui.prefs_fields import kzt
+from buysmarter.gui.theme import plain_tip
 from buysmarter.ranking.authenticity import authenticity
 from buysmarter.ranking.models import AxisScore, Recommendation, ScoredCandidate
 from buysmarter.ranking.selection import distinct_variants, is_barred
@@ -103,9 +104,9 @@ class AlternativesModel(QAbstractTableModel):
     @staticmethod
     def _tooltip(scored: ScoredCandidate, column: int) -> str | None:
         if column == PRODUCT_COLUMN:
-            return scored.candidate.title
+            return plain_tip(scored.candidate.title)
         if column == SCORE_COLUMN:  # the axes, also when their columns are hidden
-            return "\n".join(_axis_line(a) for a in scored.axes)
+            return plain_tip("\n".join(_axis_line(a) for a in scored.axes))
         return None
 
 

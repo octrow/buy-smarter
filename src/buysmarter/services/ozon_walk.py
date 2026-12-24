@@ -11,14 +11,15 @@ import asyncio
 import json
 import random
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from market_sources.base import RawProduct
-from market_sources.ozon.browser import OzonBrowser, OzonSessionExpired
+from market_sources.base import RawOffer, RawProduct
+from market_sources.ozon.browser import OzonBrowser, OzonError, OzonSessionExpired
 from market_sources.ozon.parse import _widget, parse_offer, parse_search
-from market_sources.ozon.source import product_path
+from market_sources.ozon.source import OzonSource, product_path
 from pydantic import BaseModel, Field
 
 from buysmarter.config import get_settings
@@ -107,11 +108,34 @@ def next_path(payload: dict[str, Any]) -> str | None:
     return None
 
 
+@contextmanager
+def _browser_failures() -> Iterator[None]:
+    """Playwright's own errors (a dropped connection) as ``OzonError``, which stops the work
+    cleanly: `market_sources` lets them through as they are."""
+    from playwright.async_api import Error  # the `browser` extra: only where a browser runs
+
+    try:
+        yield
+    except Error as exc:
+        raise OzonError(f"browser failure: {exc}") from exc
+
+
 class ShowcaseOzon(OzonBrowser):
     """Ozon for the showcase. A saved session Ozon rejects is set aside and the page asked again
     without it, on the browser that passes anonymously, as the search does (``_collect_ozon``)."""
 
-    async def fetch_json(self, path: str, retries: int = 1) -> dict:
+    async def post_json(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        with _browser_failures():
+            return await super().post_json(path, payload)
+
+    async def fetch_json(self, path: str, retries: int = 1) -> dict[str, Any]:
+        with _browser_failures():
+            payload = await self._fetch(path, retries)
+        if not isinstance(payload, dict):  # `OzonSource` reads it as a page without a check
+            raise walk.UnexpectedAnswer(f"not a page for {path}")
+        return payload
+
+    async def _fetch(self, path: str, retries: int) -> dict[str, Any]:
         try:
             return await super().fetch_json(path, retries=retries)
         except OzonSessionExpired:
@@ -197,16 +221,34 @@ def product_skus(text: str) -> list[str]:
     return list(dict.fromkeys(PRODUCT_LINK.findall(text)))
 
 
+def product_title(sku: str, payload: dict[str, Any]) -> str:
+    """The product page's heading; an answer without one is no product page (an anti-bot page, a
+    redirect) and raises ``UnexpectedAnswer``."""
+    title = (_widget(payload, "webProductHeading") or {}).get("title")
+    if not isinstance(title, str) or not title:
+        raise walk.UnexpectedAnswer(f"no product page for {sku}")
+    return title
+
+
+async def product_offers(browser: Any, sku: str) -> list[RawOffer]:
+    """The product's offer now, with its delivery date; none when it is not on sale.
+
+    No price on an answer that is no product page stops the refresh: read as "nobody sells it",
+    an anti-bot page would put the whole shortlist out of stock.
+    """
+    source = OzonSource(browser, delivery=True)
+    offers = await source.offers(sku)
+    if not offers:
+        product_title(sku, await source._product(sku))  # the page just read, from its cache
+    return [offer for offer in offers if offer.in_stock and offer.price > 0]
+
+
 def product_card(sku: str, payload: dict[str, Any]) -> RawProduct | None:
     """The product a product page shows; ``None`` when it is not on sale (no price).
 
-    A page with no product heading is no product page (an anti-bot page, a redirect): it stops
-    the import, as an unreadable answer stops a walk.
+    A page that is no product page stops the import, as an unreadable answer stops a walk.
     """
-    heading = _widget(payload, "webProductHeading") or {}
-    title = heading.get("title")
-    if not isinstance(title, str) or not title:
-        raise walk.UnexpectedAnswer(f"no product page for {sku}")
+    title = product_title(sku, payload)
     offer = parse_offer(payload, sku)
     if offer is None or not offer.in_stock:
         return None
@@ -305,7 +347,12 @@ async def collect(
 
 
 async def _walk_section(browser: Any, section: CatalogSection, pages: int) -> walk.SectionWalk:
-    """Follow the section's answers for up to ``pages`` of them and store every card."""
+    """Follow the section's answers for up to ``pages`` of them and store every card.
+
+    A first answer that is no page at all (no widgets, no heading) stops the walk: read as "no
+    cards", it would mark the section as walked for a week. A real page without cards is a link
+    whose goods ran out: walked, or it would keep the sections after it from ever being reached.
+    """
     saved: set[str] = set()
     requests = 0
     started = utcnow()
@@ -315,8 +362,13 @@ async def _walk_section(browser: Any, section: CatalogSection, pages: int) -> wa
             if requests:
                 await asyncio.sleep(random.uniform(*PAUSE_S))
             payload = await _answer(browser, path)
+            products = parse_search(payload)
+            # ponytail: the first answer only; how a list's last answer looks is not known, so a
+            # stub in the middle still ends the section early.
+            if not (requests or products or payload.get("widgetStates") or payload.get("seo")):
+                raise walk.UnexpectedAnswer(f"no page for {path}")
             requests += 1
-            for product in parse_search(payload):
+            for product in products:
                 if product.product_id in saved:
                     continue
                 await repo.save_card(session, section.id, product, len(saved), None)

@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from PySide6.QtCore import QUrl
+
 from buysmarter.cli.report import report_label
 from buysmarter.gui.screens.saved import SavedScreen
 
@@ -81,3 +83,17 @@ def test_a_report_note_reads_muted_not_underlined_like_a_link(qapp):
     note = doc.begin().begin().fragment().charFormat()
     assert not note.fontUnderline() and not note.fontItalic()
     assert note.foreground().color().name().upper() == DARK["text_muted"].upper()
+
+
+def test_a_picture_or_markup_in_a_sellers_title_opens_no_file(qtbot, tmp_path, photo):
+    picture = photo()
+    saved = tmp_path / "20261021-203820-кружка.md"
+    text = f'### Кружка ![x]({picture}) <img src="{picture}"> [Kaspi]\n'
+    saved.write_text(text, encoding="utf-8")
+    screen = SavedScreen(list_reports=lambda: [saved])
+    qtbot.addWidget(screen)
+
+    screen.reload()
+
+    assert "[Kaspi]" in screen.view.toPlainText()  # the markup ate the rest of the line
+    assert screen.view.loadResource(2, QUrl.fromLocalFile(str(picture))) is None

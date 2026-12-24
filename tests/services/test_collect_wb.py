@@ -20,3 +20,12 @@ async def test_wb_cards_join_the_pool_with_the_offer_their_search_carried():
     assert [(c.source, c.title, c.offer_count, c.currency) for c in candidates] == [
         ("wb", "Худи relaxed", 1, "KZT")
     ]
+
+
+async def test_wb_prices_in_rubles_fail_the_source_instead_of_passing_for_tenge():
+    card = RawProduct(source="wb", product_id="1", title="Худи", price=5_000, currency="RUB")
+
+    collected = await gather_sources({"wb": FakeSource("wb", [card])}, "худи", None, None, None)
+
+    assert collected == {"wb": None}  # a failed source: the report names it
+    assert merge_new_goods(collected) == ([], [])  # nothing ranked, no price kept

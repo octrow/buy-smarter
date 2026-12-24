@@ -51,7 +51,16 @@ from buysmarter.gui.screens.gift_panels import (
     how,
     pick_folder,
 )
-from buysmarter.gui.theme import PAGE_GAP, SPACE, Prose, caption, card_body, set_state
+from buysmarter.gui.theme import (
+    PAGE_GAP,
+    SPACE,
+    Prose,
+    caption,
+    card_body,
+    plain_label,
+    plain_tip,
+    set_state,
+)
 from buysmarter.i18n import kzt
 from buysmarter.services import catalog_walk as walk
 from buysmarter.services import showcase
@@ -145,7 +154,7 @@ async def _page_after(query: dict[str, Any], turn: _Turn) -> _Page:
 
     No next page means the last one was turned: it is shown again, now with its zeros.
     """
-    await showcase.mark_seen(turn.card_ids, kinds=not query["similar"])
+    await showcase.mark_seen(turn.card_ids, kinds=not query["similar"], cap=query["cap"])
     page = await _page(query, turn.next_offset)
     if page.cards or turn.next_offset == turn.offset:
         return page
@@ -194,7 +203,7 @@ class _Tile(QFrame):
         super().__init__()
         self.card = card
         self.setObjectName("giftTile")
-        self.setToolTip(_tooltip(card))
+        self.setToolTip(plain_tip(_tooltip(card)))
         self.photo = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.photo.setFixedHeight(_PHOTO_PX)
         layout = QVBoxLayout(self)
@@ -202,7 +211,7 @@ class _Tile(QFrame):
         layout.setSpacing(SPACE["sm"])
         layout.addWidget(self.photo)
         layout.addLayout(self._build_price_row())
-        layout.addWidget(QLabel(card.title, wordWrap=True))
+        layout.addWidget(plain_label(card.title))
         layout.addWidget(caption(f"{card.section} · {card.delivery_text}"))
         if card.similar:
             layout.addWidget(caption(SIMILAR_LINE.format(count=card.similar)))

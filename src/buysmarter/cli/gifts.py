@@ -600,7 +600,8 @@ def list_cards(
         text += SAME_AGAIN if seen and unmarked else NEXT_PAGE.format(page=page + 1)
     console.print(escape(text), soft_wrap=True)
     if seen:
-        zeroed = asyncio.run(showcase.mark_seen([card.id for card in cards], kinds=not similar))
+        ids = [card.id for card in cards]
+        zeroed = asyncio.run(showcase.mark_seen(ids, kinds=not similar, cap=cap))
         console.print(escape(SEEN.format(cards=zeroed)), soft_wrap=True)
 
 
